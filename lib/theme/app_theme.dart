@@ -30,7 +30,7 @@ class MangaKanThemeController extends ChangeNotifier {
     Color(0xFF8B9BFF),
   ];
 
-  Color get accent => accents[accentValue.clamp(0, accents.length - 1)];
+  Color get accent => accents[accentValue.clamp(0, accents.length - 1).toInt()];
 
   Future<void> setPalette(MangaKanPalette value) async {
     palette = value;
@@ -48,7 +48,7 @@ class MangaKanThemeController extends ChangeNotifier {
   }
 
   Future<void> setAccent(int value) async {
-    accentValue = value.clamp(0, accents.length - 1);
+    accentValue = value.clamp(0, accents.length - 1).toInt();
     await preferences.setInt('theme_accent', accentValue);
     notifyListeners();
   }
