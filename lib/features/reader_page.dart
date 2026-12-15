@@ -28,6 +28,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   bool _vertical = true;
   int _currentPage = 0;
   bool _hasRestoredProgress = false;
+  PageController? _pageController;
 
   @override
   void initState() {
@@ -43,7 +44,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     final pages = results[0] as List<String>;
     final saved = results[1] as ReadingProgress?;
     final restored = saved == null ? 0 : saved.pageIndex;
-    _currentPage = pages.isEmpty ? 0 : restored.clamp(0, pages.length - 1);
+    _currentPage = pages.isEmpty ? 0 : restored.clamp(0, pages.length - 1).toInt();
     _hasRestoredProgress = saved != null && _currentPage > 0;
     return (pages, _currentPage);
   }
@@ -94,6 +95,12 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       );
 
   @override
+  void dispose() {
+    _pageController?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF100D18),
@@ -135,7 +142,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
             children: [
               PageView.builder(
                 key: ValueKey('reader-${widget.chapter.id}'),
-                controller: PageController(initialPage: initialPage),
+                controller: _pageController ??= PageController(initialPage: initialPage),
                 itemCount: pages.length,
                 onPageChanged: (index) {
                   setState(() => _currentPage = index);
