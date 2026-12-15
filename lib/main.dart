@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'data/suwayomi_api.dart';
+import 'features/reader_page.dart';
 
 const _ink = Color(0xFF100D18);
 const _surface = Color(0xFF191522);
@@ -609,6 +610,13 @@ class _MangaKanShellState extends State<MangaKanShell> {
                         title: Text(chapter.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                         subtitle: Text('${chapter.pageCount} pages${chapter.scanlator?.isNotEmpty == true ? ' · ${chapter.scanlator}' : ''}', style: const TextStyle(color: _muted, fontSize: 10)),
                         trailing: chapter.isDownloaded ? const Icon(Icons.download_done, color: Color(0xFF63D6A1), size: 18) : null,
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) => MangaReaderPage(
+                            api: _api,
+                            serverUrl: _serverController.text.trim(),
+                            chapter: chapter,
+                          ),
+                        )),
                       )),
                     ],
                   )),
