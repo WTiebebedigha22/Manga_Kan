@@ -39,7 +39,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     final hasHinge = media.displayFeatures.any((feature) =>
         feature.type == DisplayFeatureType.hinge ||
         feature.type == DisplayFeatureType.fold);
-    return hasHinge && media.size.width >= 600 && media.size.width > media.size.height;
+    return hasHinge && media.size.shortestSide >= 600;
   }
 
   bool _usePageFlip(BuildContext context) =>
