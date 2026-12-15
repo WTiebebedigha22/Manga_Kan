@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../data/reading_progress_store.dart';
@@ -11,6 +13,7 @@ class MangaReaderPage extends StatefulWidget {
     required this.chapter,
     required this.progressStore,
     required this.mangaTitle,
+    this.offlinePages,
   });
 
   final SuwayomiApi api;
@@ -18,6 +21,7 @@ class MangaReaderPage extends StatefulWidget {
   final MangaChapter chapter;
   final ReadingProgressStore progressStore;
   final String mangaTitle;
+  final List<String>? offlinePages;
 
   @override
   State<MangaReaderPage> createState() => _MangaReaderPageState();
@@ -37,12 +41,16 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   }
 
   Future<(List<String>, int)> _loadReaderData() async {
-    final results = await Future.wait([
+    final pages = widget.offlinePages ?? await widget.api.fetchChapterPages(widget.serverUrl, widget.chapter.id);
+    final saved = widget.offlinePages == null
+        ? widget.progressStore.get(widget.serverUrl, widget.chapter.id)
+        : null;
+    /* final results = await Future.wait([
       widget.api.fetchChapterPages(widget.serverUrl, widget.chapter.id),
       Future.value(widget.progressStore.get(widget.serverUrl, widget.chapter.id)),
     ]);
-    final pages = results[0] as List<String>;
-    final saved = results[1] as ReadingProgress?;
+    final pagesFromServer = results[0] as List<String>;
+    final savedProgress = results[1] as ReadingProgress?; */
     final restored = saved == null ? 0 : saved.pageIndex;
     _currentPage = pages.isEmpty ? 0 : restored.clamp(0, pages.length - 1).toInt();
     _hasRestoredProgress = saved != null && _currentPage > 0;
@@ -56,6 +64,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   }
 
   Future<void> _saveProgress(int index, int count) async {
+    if (widget.offlinePages != null) return;
     await widget.progressStore.save(
       serverUrl: widget.serverUrl,
       chapterId: widget.chapter.id,
@@ -70,7 +79,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         minScale: 1,
         maxScale: 4,
         child: Center(
-          child: Image.network(
+          child: widget.offlinePages != null
+              ? Image.file(File(path), fit: BoxFit.contain, width: double.infinity,
+                  errorBuilder: (_, __, ___) => const Center(child: Text('Downloaded page is unavailable.')))
+              : Image.network(
             _pageUrl(path),
             fit: BoxFit.contain,
             width: double.infinity,
