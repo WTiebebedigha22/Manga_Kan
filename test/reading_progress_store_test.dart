@@ -15,6 +15,17 @@ void main() {
       store = ReadingProgressStore(preferences);
     });
 
+    test('persists reader layout preferences', () async {
+      expect(store.pageFlipEnabled, isNull);
+      expect(store.twoPageSpreadEnabled, isNull);
+
+      await store.setPageFlipEnabled(false);
+      await store.setTwoPageSpreadEnabled(true);
+
+      expect(store.pageFlipEnabled, isFalse);
+      expect(store.twoPageSpreadEnabled, isTrue);
+    });
+
     test('persists and restores progress for a chapter', () async {
       await store.save(
         serverUrl: 'http://server:4567/',
