@@ -437,24 +437,87 @@ class _MangaKanShellState extends State<MangaKanShell> {
     try {
       final titles = await _api.fetchPopularManga(_serverController.text.trim(), source.id);
       if (!mounted) return;
-      setState(() { _sourceTitles[source.id] = titles; });
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: _surface,
-        builder: (context) => SafeArea(
+      _sourceTitles[source.id] = titles;
+      _openSourceBrowser(source, titles);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load titles: $error')));
+    }
+  }
+
+  void _openSourceBrowser(MangaSource source, List<SourceManga> initialTitles) {
+    final searchController = TextEditingController();
+    var titles = initialTitles;
+    var searching = false;
+    String? searchError;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _surface,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
           child: SizedBox(
-            height: MediaQuery.of(context).size.height * .78,
+            height: MediaQuery.of(context).size.height * .86,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Text(source.displayName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                  padding: const EdgeInsets.fromLTRB(20, 18, 12, 12),
+                  child: Row(children: [
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(source.displayName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                      Text('${source.lang.toUpperCase()} · ${titles.length} titles', style: const TextStyle(color: _muted, fontSize: 11)),
+                    ])),
+                    IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+                  ]),
                 ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: TextField(
+                    controller: searchController,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: 'Search this source',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: IconButton(
+                        tooltip: 'Search',
+                        onPressed: searching ? null : () async {
+                          final term = searchController.text.trim();
+                          if (term.isEmpty) return;
+                          setSheetState(() { searching = true; searchError = null; });
+                          try {
+                            final results = await _api.searchSourceManga(_serverController.text.trim(), source.id, term);
+                            setSheetState(() { titles = results; });
+                          } catch (error) {
+                            setSheetState(() { searchError = error.toString(); });
+                          } finally {
+                            setSheetState(() { searching = false; });
+                          }
+                        },
+                        icon: const Icon(Icons.arrow_forward_rounded),
+                      ),
+                    ),
+                    onSubmitted: (_) async {
+                      final term = searchController.text.trim();
+                      if (term.isEmpty) return;
+                      setSheetState(() { searching = true; searchError = null; });
+                      try {
+                        final results = await _api.searchSourceManga(_serverController.text.trim(), source.id, term);
+                        setSheetState(() { titles = results; });
+                      } catch (error) {
+                        setSheetState(() { searchError = error.toString(); });
+                      } finally {
+                        setSheetState(() { searching = false; });
+                      }
+                    },
+                  ),
+                ),
+                if (searching) const LinearProgressIndicator(minHeight: 2),
+                if (searchError != null)
+                  Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8), child: Text(searchError!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
                 Expanded(
-                  child: titles.isEmpty
-                    ? const Center(child: Text('This source returned no titles on its first page.', style: TextStyle(color: _muted)))
+                  child: titles.isEmpty && !searching
+                    ? const Center(child: Text('No titles found. Try another search.', style: TextStyle(color: _muted)))
                     : ListView.separated(
                         itemCount: titles.length,
                         separatorBuilder: (_, __) => const Divider(height: 1, color: Colors.white12),
@@ -463,7 +526,15 @@ class _MangaKanShellState extends State<MangaKanShell> {
                           return ListTile(
                             title: Text(manga.title),
                             subtitle: Text(manga.author?.isNotEmpty == true ? manga.author! : 'Author not listed'),
-                            leading: const Icon(Icons.menu_book_outlined, color: _lavender),
+                            leading: manga.thumbnailUrl == null
+                              ? const CircleAvatar(backgroundColor: _surfaceAlt, child: Icon(Icons.menu_book_outlined, color: _lavender))
+                              : ClipRRect(borderRadius: BorderRadius.circular(7), child: Image.network(
+                                  _absoluteImageUrl(manga.thumbnailUrl!),
+                                  width: 42, height: 58, fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const Icon(Icons.menu_book_outlined, color: _lavender),
+                                )),
+                            trailing: const Icon(Icons.chevron_right_rounded, color: _muted),
+                            onTap: () => _openMangaDetails(manga),
                           );
                         },
                       ),
@@ -472,11 +543,82 @@ class _MangaKanShellState extends State<MangaKanShell> {
             ),
           ),
         ),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load titles: $error')));
-    }
+      ),
+    ).whenComplete(searchController.dispose);
+  }
+
+  String _absoluteImageUrl(String path) {
+    final base = _serverController.text.trim().replaceAll(RegExp(r'/+$'), '');
+    return path.startsWith('http') ? path : '$base${path.startsWith('/') ? '' : '/'}$path';
+  }
+
+  Future<void> _openMangaDetails(SourceManga manga) async {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _surface,
+      builder: (context) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(context).size.height * .88,
+          child: FutureBuilder<MangaDetails>(
+            future: _api.fetchMangaDetails(_serverController.text.trim(), manga.id),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return Center(child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text('Could not load manga details: ${snapshot.error}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent)),
+                ));
+              }
+              final details = snapshot.data!;
+              final item = details.manga;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 12, 8),
+                    child: Row(children: [
+                      Expanded(child: Text(item.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+                      IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+                    ]),
+                  ),
+                  Expanded(child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                    children: [
+                      if (item.thumbnailUrl != null)
+                        Center(child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(
+                          _absoluteImageUrl(item.thumbnailUrl!), height: 190, fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) => const SizedBox(height: 60, child: Icon(Icons.menu_book, color: _lavender)),
+                        ))),
+                      const SizedBox(height: 12),
+                      Text([if (item.author?.isNotEmpty == true) item.author!, if (item.artist?.isNotEmpty == true) item.artist!].join(' · ').isEmpty ? 'Author not listed' : [if (item.author?.isNotEmpty == true) item.author!, if (item.artist?.isNotEmpty == true) item.artist!].join(' · '), style: const TextStyle(color: _lavender, fontSize: 12)),
+                      const SizedBox(height: 8),
+                      if (item.status != null) Text('Status: ${item.status}', style: const TextStyle(color: _muted, fontSize: 11)),
+                      if (item.genres.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Text(item.genres.join(' · '), style: const TextStyle(color: _muted, fontSize: 11))),
+                      if (item.description?.isNotEmpty == true) Padding(padding: const EdgeInsets.only(top: 14), child: Text(item.description!, style: const TextStyle(fontSize: 13, height: 1.5))),
+                      const SizedBox(height: 22),
+                      Text('Chapters · ${details.chapters.length}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      if (details.chapters.isEmpty) const Text('No chapters returned by this source.', style: TextStyle(color: _muted, fontSize: 12)),
+                      ...details.chapters.map((chapter) => ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(chapter.isRead ? Icons.check_circle : Icons.menu_book_outlined, color: chapter.isRead ? const Color(0xFF63D6A1) : _lavender, size: 19),
+                        title: Text(chapter.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                        subtitle: Text('${chapter.pageCount} pages${chapter.scanlator?.isNotEmpty == true ? ' · ${chapter.scanlator}' : ''}', style: const TextStyle(color: _muted, fontSize: 10)),
+                        trailing: chapter.isDownloaded ? const Icon(Icons.download_done, color: Color(0xFF63D6A1), size: 18) : null,
+                      )),
+                    ],
+                  )),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _sourcesView() {
