@@ -6,7 +6,7 @@ Manga_kan is an independent, first-party Flutter client for manga, manhwa, manhu
 
 ## Current status
 
-The repository contains a responsive dark-first application shell, persistent Suwayomi server URL configuration, a server reachability check, and an initial typed GraphQL integration. The Sources screen loads installed sources, browses popular titles, searches within a source, and opens manga details with chapter lists. Manga detail and chapter metadata are fetched through Suwayomi GraphQL. The chapter list opens an initial reader with vertical and paged layouts, zoom, and remote page loading. A persistent local library now supports saving and removing titles across app restarts. Offline downloads, reading-progress sync, authentication and cross-device sync remain in development.
+The repository contains a responsive dark-first application shell, persistent Suwayomi server URL configuration, a server reachability check, and a typed GraphQL integration. The Sources screen loads installed sources, browses popular titles, searches within a source, and opens manga details with chapter lists. The reader supports vertical and paged layouts, zoom, and remote page loading. Paged reading restores progress, and foldable inner displays with a detected hinge/fold default to a 3D book-style page-turn animation. The animation can be toggled in the reader and the preference is persisted. A local library and offline chapter downloads are also available.
 
 ## Getting started
 
@@ -40,6 +40,4 @@ This client is maintained separately from the Suwayomi server. Review and includ
 
 ## Offline chapter downloads
 
-Manga_kan can download a chapter's page images from a connected Suwayomi server into the app's documents directory. Download records and page paths are persisted locally, completed chapters appear in **Downloads**, and tapping a completed item opens the local pages without making a server request. Individual downloads can be removed to reclaim storage.
-
-The initial offline workflow is sequential and does not yet support cancellation, pause/resume, automatic retry, storage quotas or background downloading. A failed download is retained as a failed record with any successfully saved pages; remove it and start again from the chapter list.
+Manga_kan can download a chapter's page images from a connected Suwayomi server into the app's documents directory. Download records and page paths are persisted locally, completed chapters appear in **Downloads**, and tapping a completed item opens the local pages without making a server request. Interrupted downloads are recovered as failed records when the app restarts, failed downloads can be retried, and deletion requires confirmation. The download workflow is sequential and does not yet support in-flight cancellation, pause/resume, storage quotas or background downloading.
