@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'data/suwayomi_api.dart';
 import 'data/manga_library_store.dart';
+import 'data/reading_progress_store.dart';
 import 'features/reader_page.dart';
 
 const _ink = Color(0xFF100D18);
@@ -74,6 +75,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
   String? _connectionMessage;
   late final SuwayomiApi _api;
   late final MangaLibraryStore _libraryStore;
+  late final ReadingProgressStore _progressStore;
   List<SavedManga> _library = [];
   List<MangaSource> _sources = [];
   bool _loadingSources = false;
@@ -85,6 +87,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
     super.initState();
     _api = SuwayomiApi();
     _libraryStore = MangaLibraryStore(widget.preferences);
+    _progressStore = ReadingProgressStore(widget.preferences);
     _library = _libraryStore.load();
     _serverController = TextEditingController(
       text: widget.preferences.getString('server_url') ?? '',
@@ -632,6 +635,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
                             api: _api,
                             serverUrl: _serverController.text.trim(),
                             chapter: chapter,
+                            progressStore: _progressStore,
+                            mangaTitle: item.title,
                           ),
                         )),
                       )),
