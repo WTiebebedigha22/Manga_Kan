@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'data/suwayomi_api.dart';
+import 'data/manga_library_store.dart';
 import 'features/reader_page.dart';
 
 const _ink = Color(0xFF100D18);
@@ -72,6 +73,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
   bool _checking = false;
   String? _connectionMessage;
   late final SuwayomiApi _api;
+  late final MangaLibraryStore _libraryStore;
+  List<SavedManga> _library = [];
   List<MangaSource> _sources = [];
   bool _loadingSources = false;
   String? _sourceError;
@@ -81,6 +84,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
   void initState() {
     super.initState();
     _api = SuwayomiApi();
+    _libraryStore = MangaLibraryStore(widget.preferences);
+    _library = _libraryStore.load();
     _serverController = TextEditingController(
       text: widget.preferences.getString('server_url') ?? '',
     );
@@ -309,7 +314,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
 
   Widget _buildContent() => switch (_destination) {
     _Destination.discover => _discover(),
-    _Destination.library => _emptyState(Icons.collections_bookmark_outlined, 'Your library starts here', 'Save titles from your connected sources and they will appear here.'),
+    _Destination.library => _libraryView(),
     _Destination.sources => _sourcesView(),
     _Destination.downloads => _emptyState(Icons.download_for_offline_outlined, 'Read anywhere', 'Downloaded chapters will be available here for offline reading.'),
     _Destination.settings => _settings(),
@@ -582,6 +587,18 @@ class _MangaKanShellState extends State<MangaKanShell> {
                     padding: const EdgeInsets.fromLTRB(20, 18, 12, 8),
                     child: Row(children: [
                       Expanded(child: Text(item.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+                      IconButton(
+                        tooltip: _isSaved(item) ? 'Remove from library' : 'Add to library',
+                        onPressed: () async {
+                          if (_isSaved(item)) {
+                            final saved = _library.firstWhere((entry) => entry.id == item.id && entry.serverUrl == _serverController.text.trim());
+                            await _removeFromLibrary(saved);
+                          } else {
+                            await _saveToLibrary(item);
+                          }
+                        },
+                        icon: Icon(_isSaved(item) ? Icons.bookmark : Icons.bookmark_add_outlined, color: _lavender),
+                      ),
                       IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
                     ]),
                   ),
@@ -682,6 +699,73 @@ class _MangaKanShellState extends State<MangaKanShell> {
               ),
         ),
       ],
+    );
+  }
+
+  Future<void> _saveToLibrary(SourceManga manga) async {
+    final saved = SavedManga.fromManga(manga, _serverController.text.trim());
+    final updated = await _libraryStore.save(saved);
+    if (!mounted) return;
+    setState(() => _library = updated);
+  }
+
+  Future<void> _removeFromLibrary(SavedManga manga) async {
+    final updated = await _libraryStore.remove(manga);
+    if (!mounted) return;
+    setState(() => _library = updated);
+  }
+
+  bool _isSaved(SourceManga manga) => _library.any(
+    (item) => item.id == manga.id && item.serverUrl == _serverController.text.trim(),
+  );
+
+  Widget _libraryView() {
+    if (_library.isEmpty) {
+      return _emptyState(
+        Icons.collections_bookmark_outlined,
+        'Your library starts here',
+        'Save titles from your connected sources and they will appear here, even after you restart Manga_kan.',
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+      itemCount: _library.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final item = _library[index];
+        return Material(
+          color: _surface,
+          borderRadius: BorderRadius.circular(14),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+            leading: item.thumbnailUrl == null
+              ? const CircleAvatar(backgroundColor: _surfaceAlt, child: Icon(Icons.menu_book_outlined, color: _lavender))
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: Image.network(
+                    item.thumbnailUrl!.startsWith('http')
+                      ? item.thumbnailUrl!
+                      : '${item.serverUrl}${item.thumbnailUrl!.startsWith('/') ? '' : '/'}${item.thumbnailUrl}',
+                    width: 44,
+                    height: 58,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const Icon(Icons.menu_book_outlined, color: _lavender),
+                  ),
+                ),
+            title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(item.author ?? 'Saved manga', style: const TextStyle(color: _muted, fontSize: 11)),
+            trailing: IconButton(
+              tooltip: 'Remove from library',
+              onPressed: () => _removeFromLibrary(item),
+              icon: const Icon(Icons.bookmark_remove_outlined, color: _lavender),
+            ),
+            onTap: () {
+              _serverController.text = item.serverUrl;
+              _openMangaDetails(item.toSourceManga());
+            },
+          ),
+        );
+      },
     );
   }
 
