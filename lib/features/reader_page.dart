@@ -32,11 +32,30 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   bool _vertical = true;
   int _currentPage = 0;
   bool _hasRestoredProgress = false;
+  bool? _pageFlipEnabled;
+
+  bool _isFoldableInnerScreen(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final hasHinge = media.displayFeatures.any((feature) =>
+        feature.type == DisplayFeatureType.hinge ||
+        feature.type == DisplayFeatureType.fold);
+    return hasHinge && media.size.width >= 600 && media.size.width > media.size.height;
+  }
+
+  bool _usePageFlip(BuildContext context) =>
+      _pageFlipEnabled ?? _isFoldableInnerScreen(context);
+
+  Future<void> _togglePageFlip(BuildContext context) async {
+    final enabled = !_usePageFlip(context);
+    setState(() => _pageFlipEnabled = enabled);
+    await widget.progressStore.setPageFlipEnabled(enabled);
+  }
   PageController? _pageController;
 
   @override
   void initState() {
     super.initState();
+    _pageFlipEnabled = widget.progressStore.pageFlipEnabled;
     _readerData = _loadReaderData();
   }
 
@@ -114,6 +133,12 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         backgroundColor: const Color(0xFF191522),
         title: Text(widget.chapter.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (!_vertical)
+            IconButton(
+              tooltip: _usePageFlip(context) ? 'Turn off book page animation' : 'Turn on book page animation',
+              onPressed: () => _togglePageFlip(context),
+              icon: Icon(_usePageFlip(context) ? Icons.auto_stories_rounded : Icons.menu_book_outlined),
+            ),
           IconButton(
             tooltip: _vertical ? 'Switch to paged reading' : 'Switch to vertical reading',
             onPressed: () => setState(() => _vertical = !_vertical),
@@ -147,14 +172,57 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           return Stack(
             children: [
               PageView.builder(
-                key: ValueKey('reader-${widget.chapter.id}'),
+                key: ValueKey('reader-${widget.chapter.id}-${_usePageFlip(context)}'),
                 controller: _pageController ??= PageController(initialPage: initialPage),
                 itemCount: pages.length,
                 onPageChanged: (index) {
                   setState(() => _currentPage = index);
                   _saveProgress(index, pages.length);
                 },
-                itemBuilder: (context, index) => _pageImage(pages[index]),
+                itemBuilder: (context, index) {
+                  if (!_usePageFlip(context)) return _pageImage(pages[index]);
+                  final controller = _pageController!;
+                  return AnimatedBuilder(
+                    animation: controller,
+                    child: _pageImage(pages[index]),
+                    builder: (context, child) {
+                      final page = controller.hasClients && controller.page != null
+                          ? controller.page!
+                          : initialPage.toDouble();
+                      final delta = (index - page).clamp(-1.0, 1.0);
+                      final angle = delta * 1.57079632679;
+                      final isTurning = delta.abs() < 1;
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Transform(
+                            alignment: delta >= 0 ? Alignment.centerLeft : Alignment.centerRight,
+                            transform: Matrix4.identity()
+                              ..setEntry(3, 2, 0.0012)
+                              ..rotateY(angle),
+                            child: child,
+                          ),
+                          if (isTurning)
+                            IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: delta >= 0 ? Alignment.centerLeft : Alignment.centerRight,
+                                    end: delta >= 0 ? Alignment.centerRight : Alignment.centerLeft,
+                                    colors: [
+                                      Colors.black.withOpacity(0.22 * (1 - delta.abs())),
+                                      Colors.transparent,
+                                      Colors.white.withOpacity(0.07 * (1 - delta.abs())),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  );
+                },
               ),
               Positioned(
                 bottom: 14,
