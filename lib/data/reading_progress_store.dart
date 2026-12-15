@@ -53,6 +53,12 @@ class ReadingProgressStore {
   Future<void> setPageFlipEnabled(bool enabled) =>
       _preferences.setBool('manga_kan_page_flip_enabled', enabled);
 
+  bool? get twoPageSpreadEnabled =>
+      _preferences.getBool('manga_kan_two_page_spread_enabled');
+
+  Future<void> setTwoPageSpreadEnabled(bool enabled) =>
+      _preferences.setBool('manga_kan_two_page_spread_enabled', enabled);
+
   List<ReadingProgress> loadAll() {
     final raw = _preferences.getString(storageKey);
     if (raw == null || raw.isEmpty) return const [];
