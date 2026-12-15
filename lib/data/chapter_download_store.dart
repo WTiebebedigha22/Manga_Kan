@@ -95,6 +95,7 @@ class ChapterDownloadStore {
     final normalized = _normalize(serverUrl);
     final directory = await getApplicationDocumentsDirectory();
     final folder = Directory('${directory.path}/Manga_kan/downloads/${_safe(normalized)}_${chapterId}');
+    if (await folder.exists()) await folder.delete(recursive: true);
     await folder.create(recursive: true);
     final savedPaths = <String>[];
     var record = DownloadedChapter(
