@@ -45,12 +45,6 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     final saved = widget.offlinePages == null
         ? widget.progressStore.get(widget.serverUrl, widget.chapter.id)
         : null;
-    /* final results = await Future.wait([
-      widget.api.fetchChapterPages(widget.serverUrl, widget.chapter.id),
-      Future.value(widget.progressStore.get(widget.serverUrl, widget.chapter.id)),
-    ]);
-    final pagesFromServer = results[0] as List<String>;
-    final savedProgress = results[1] as ReadingProgress?; */
     final restored = saved == null ? 0 : saved.pageIndex;
     _currentPage = pages.isEmpty ? 0 : restored.clamp(0, pages.length - 1).toInt();
     _hasRestoredProgress = saved != null && _currentPage > 0;
