@@ -14,7 +14,7 @@ void main() {
         expect((body['query'] as String), contains('sources(first: 500)'));
         return http.Response(jsonEncode({
           'data': {'sources': {'totalCount': 1, 'nodes': [
-            {'id': 42, 'name': 'Example', 'lang': 'en', 'displayName': 'Example English', 'supportsLatest': true}
+            {'id': '42', 'name': 'Example', 'lang': 'en', 'displayName': 'Example English', 'supportsLatest': true}
           ]}}
         }), 200);
       });
@@ -26,18 +26,50 @@ void main() {
       api.close();
     });
 
-    test('sends source IDs as the LongString scalar', () async {
+    test('fetches popular manga with LongString source variables', () async {
       final client = MockClient((request) async {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        expect(body['query'], contains('source: "42"'));
+        expect(body['variables']['source'], '42');
+        expect(body['variables']['type'], 'POPULAR');
         return http.Response(jsonEncode({'data': {'fetchSourceManga': {
-          'mangas': [{'id': 7, 'title': 'Sample title', 'author': 'A. Writer'}],
+          'mangas': [{'id': '7', 'title': 'Sample title', 'author': 'A. Writer'}],
           'hasNextPage': false
         }}}), 200);
       });
       final api = SuwayomiApi(client: client);
       final mangas = await api.fetchPopularManga('http://localhost:4567', 42);
       expect(mangas.single.title, 'Sample title');
+      expect(mangas.single.id, 7);
+      api.close();
+    });
+
+    test('searches a source using the SEARCH operation', () async {
+      final api = SuwayomiApi(client: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['variables']['type'], 'SEARCH');
+        expect(body['variables']['query'], 'witch');
+        return http.Response(jsonEncode({'data': {'fetchSourceManga': {
+          'mangas': [{'id': 8, 'title': 'Witch Hunter'}], 'hasNextPage': false
+        }}}), 200);
+      }));
+      final results = await api.searchSourceManga('http://localhost:4567', 42, 'witch');
+      expect(results.single.title, 'Witch Hunter');
+      api.close();
+    });
+
+    test('fetches manga details and chapters together', () async {
+      final api = SuwayomiApi(client: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['variables']['id'], 7);
+        return http.Response(jsonEncode({'data': {'fetchMangaAndChapters': {
+          'manga': {'id': 7, 'title': 'Sample', 'description': 'A story', 'genre': ['Fantasy']},
+          'chapters': [{'id': 21, 'name': 'Chapter 1', 'chapterNumber': 1, 'pageCount': 18}]
+        }}}), 200);
+      }));
+      final details = await api.fetchMangaDetails('http://localhost:4567', 7);
+      expect(details.manga.description, 'A story');
+      expect(details.chapters.single.id, 21);
+      expect(details.chapters.single.pageCount, 18);
       api.close();
     });
 
