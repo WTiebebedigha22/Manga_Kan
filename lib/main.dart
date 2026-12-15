@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
+import 'data/suwayomi_api.dart';
 
 const _ink = Color(0xFF100D18);
 const _surface = Color(0xFF191522);
@@ -69,10 +70,16 @@ class _MangaKanShellState extends State<MangaKanShell> {
   bool _connected = false;
   bool _checking = false;
   String? _connectionMessage;
+  late final SuwayomiApi _api;
+  List<MangaSource> _sources = [];
+  bool _loadingSources = false;
+  String? _sourceError;
+  final Map<int, List<SourceManga>> _sourceTitles = {};
 
   @override
   void initState() {
     super.initState();
+    _api = SuwayomiApi();
     _serverController = TextEditingController(
       text: widget.preferences.getString('server_url') ?? '',
     );
@@ -81,6 +88,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
   @override
   void dispose() {
     _serverController.dispose();
+    _api.close();
     super.dispose();
   }
 
@@ -110,6 +118,11 @@ class _MangaKanShellState extends State<MangaKanShell> {
         if (!mounted) return;
         setState(() {
           _connected = true;
+          _connectionMessage = 'Server reachable. Manga_kan is connected.';
+        });
+        await _loadSources();
+        if (!mounted) return;
+        setState(() {
           _connectionMessage = 'Server reachable. Manga_kan is connected.';
         });
       } else {
@@ -296,7 +309,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
   Widget _buildContent() => switch (_destination) {
     _Destination.discover => _discover(),
     _Destination.library => _emptyState(Icons.collections_bookmark_outlined, 'Your library starts here', 'Save titles from your connected sources and they will appear here.'),
-    _Destination.sources => _emptyState(Icons.travel_explore_rounded, 'Explore sources', 'Connect your Suwayomi server to manage compatible sources and discover stories.'),
+    _Destination.sources => _sourcesView(),
     _Destination.downloads => _emptyState(Icons.download_for_offline_outlined, 'Read anywhere', 'Downloaded chapters will be available here for offline reading.'),
     _Destination.settings => _settings(),
   };
@@ -403,6 +416,124 @@ class _MangaKanShellState extends State<MangaKanShell> {
       ],
     ),
   );
+
+
+  Future<void> _loadSources() async {
+    if (_serverController.text.trim().isEmpty) return;
+    setState(() { _loadingSources = true; _sourceError = null; });
+    try {
+      final result = await _api.getSources(_serverController.text.trim());
+      if (!mounted) return;
+      setState(() { _sources = result; });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() { _sourceError = error.toString(); });
+    } finally {
+      if (mounted) setState(() { _loadingSources = false; });
+    }
+  }
+
+  Future<void> _loadPopular(MangaSource source) async {
+    try {
+      final titles = await _api.fetchPopularManga(_serverController.text.trim(), source.id);
+      if (!mounted) return;
+      setState(() { _sourceTitles[source.id] = titles; });
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: _surface,
+        builder: (context) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(context).size.height * .78,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text(source.displayName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                ),
+                Expanded(
+                  child: titles.isEmpty
+                    ? const Center(child: Text('This source returned no titles on its first page.', style: TextStyle(color: _muted)))
+                    : ListView.separated(
+                        itemCount: titles.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1, color: Colors.white12),
+                        itemBuilder: (context, index) {
+                          final manga = titles[index];
+                          return ListTile(
+                            title: Text(manga.title),
+                            subtitle: Text(manga.author?.isNotEmpty == true ? manga.author! : 'Author not listed'),
+                            leading: const Icon(Icons.menu_book_outlined, color: _lavender),
+                          );
+                        },
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load titles: $error')));
+    }
+  }
+
+  Widget _sourcesView() {
+    if (!_connected) {
+      return _emptyState(Icons.travel_explore_rounded, 'Connect to discover', 'Add your Suwayomi server in Settings to load its installed sources.');
+    }
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+          child: Row(
+            children: [
+              const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Your sources', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+                SizedBox(height: 4),
+                Text('Browse installed catalogue extensions.', style: TextStyle(color: _muted, fontSize: 12)),
+              ])),
+              IconButton(onPressed: _loadingSources ? null : _loadSources, icon: const Icon(Icons.refresh_rounded)),
+            ],
+          ),
+        ),
+        if (_loadingSources) const LinearProgressIndicator(minHeight: 2),
+        if (_sourceError != null)
+          Padding(padding: const EdgeInsets.all(20), child: Text(_sourceError!, style: const TextStyle(color: Colors.orangeAccent))),
+        Expanded(
+          child: _sources.isEmpty && !_loadingSources
+            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.travel_explore, size: 42, color: _lavender),
+                const SizedBox(height: 12),
+                const Text('No sources loaded yet', style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                FilledButton(onPressed: _loadSources, child: const Text('Load sources')),
+              ]))
+            : ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                itemCount: _sources.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final source = _sources[index];
+                  return Material(
+                    color: _surface,
+                    borderRadius: BorderRadius.circular(15),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                      leading: CircleAvatar(backgroundColor: _violet.withOpacity(.18), child: Text(source.lang.toUpperCase(), style: const TextStyle(fontSize: 10, color: _lavender))),
+                      title: Text(source.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text('${source.name} · ${source.lang}'),
+                      trailing: const Icon(Icons.chevron_right_rounded, color: _muted),
+                      onTap: () => _loadPopular(source),
+                    ),
+                  );
+                },
+              ),
+        ),
+      ],
+    );
+  }
 
   Widget _settings() => ListView(
     padding: const EdgeInsets.all(22),
