@@ -19,9 +19,9 @@ Manga_kan is an independent Flutter application. Its backend is external: it con
 
 ## Current implementation boundary
 
-Implemented: responsive dark-first Flutter shell; persistent server URL preference; Suwayomi reachability check and GraphQL integration for installed sources, popular titles, source search, manga details, chapter metadata and chapter pages; initial vertical and paged online reader with zoom; persistent local library; and per-server, per-chapter reading progress restoration in paged mode.
+Implemented: responsive dark-first Flutter shell; persistent server URL preference; Suwayomi reachability check and GraphQL integration for installed sources, popular titles, source search, manga details, chapter metadata and chapter pages; initial vertical and paged online reader with zoom; persistent local library; per-server, per-chapter reading progress restoration in paged mode, and basic offline chapter downloads stored in the application documents directory with local-file reading.
 
-In progress / not yet implemented: robust paginated catalogue browsing, full authentication/session handling, offline chapter download manager, download queue and local-file reader, vertical-scroll position restoration, advanced reader settings (including RTL), library history/categories, sync, and production packaging/signing.
+In progress / not yet implemented: robust paginated catalogue browsing, full authentication/session handling, download cancellation/resume, robust queue management and storage controls, vertical-scroll position restoration, advanced reader settings (including RTL), library history/categories, sync, and production packaging/signing.
 
 ## Security and licensing
 
