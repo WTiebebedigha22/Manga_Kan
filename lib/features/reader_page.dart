@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/reading_progress_store.dart';
 import '../data/suwayomi_api.dart';
 
 class MangaReaderPage extends StatefulWidget {
@@ -8,25 +9,43 @@ class MangaReaderPage extends StatefulWidget {
     required this.api,
     required this.serverUrl,
     required this.chapter,
+    required this.progressStore,
+    required this.mangaTitle,
   });
 
   final SuwayomiApi api;
   final String serverUrl;
   final MangaChapter chapter;
+  final ReadingProgressStore progressStore;
+  final String mangaTitle;
 
   @override
   State<MangaReaderPage> createState() => _MangaReaderPageState();
 }
 
 class _MangaReaderPageState extends State<MangaReaderPage> {
-  late final Future<List<String>> _pages;
+  late final Future<(List<String>, int)> _readerData;
   bool _vertical = true;
   int _currentPage = 0;
+  bool _hasRestoredProgress = false;
 
   @override
   void initState() {
     super.initState();
-    _pages = widget.api.fetchChapterPages(widget.serverUrl, widget.chapter.id);
+    _readerData = _loadReaderData();
+  }
+
+  Future<(List<String>, int)> _loadReaderData() async {
+    final results = await Future.wait([
+      widget.api.fetchChapterPages(widget.serverUrl, widget.chapter.id),
+      Future.value(widget.progressStore.get(widget.serverUrl, widget.chapter.id)),
+    ]);
+    final pages = results[0] as List<String>;
+    final saved = results[1] as ReadingProgress?;
+    final restored = saved == null ? 0 : saved.pageIndex;
+    _currentPage = pages.isEmpty ? 0 : restored.clamp(0, pages.length - 1);
+    _hasRestoredProgress = saved != null && _currentPage > 0;
+    return (pages, _currentPage);
   }
 
   String _pageUrl(String path) {
@@ -35,33 +54,44 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     return '$base${path.startsWith('/') ? '' : '/'}$path';
   }
 
+  Future<void> _saveProgress(int index, int count) async {
+    await widget.progressStore.save(
+      serverUrl: widget.serverUrl,
+      chapterId: widget.chapter.id,
+      chapterName: widget.chapter.name,
+      mangaTitle: widget.mangaTitle,
+      pageIndex: index,
+      pageCount: count,
+    );
+  }
+
   Widget _pageImage(String path) => InteractiveViewer(
-    minScale: 1,
-    maxScale: 4,
-    child: Center(
-      child: Image.network(
-        _pageUrl(path),
-        fit: BoxFit.contain,
-        width: double.infinity,
-        loadingBuilder: (context, child, progress) {
-          if (progress == null) return child;
-          final total = progress.expectedTotalBytes;
-          final value = total == null ? null : progress.cumulativeBytesLoaded / total;
-          return Center(child: CircularProgressIndicator(value: value));
-        },
-        errorBuilder: (_, __, ___) => const Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.broken_image_outlined, size: 42, color: Color(0xFFD7C4FF)),
-              SizedBox(height: 10),
-              Text('This page could not be loaded.', textAlign: TextAlign.center),
-            ]),
+        minScale: 1,
+        maxScale: 4,
+        child: Center(
+          child: Image.network(
+            _pageUrl(path),
+            fit: BoxFit.contain,
+            width: double.infinity,
+            loadingBuilder: (context, child, progress) {
+              if (progress == null) return child;
+              final total = progress.expectedTotalBytes;
+              final value = total == null ? null : progress.cumulativeBytesLoaded / total;
+              return Center(child: CircularProgressIndicator(value: value));
+            },
+            errorBuilder: (_, __, ___) => const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.broken_image_outlined, size: 42, color: Color(0xFFD7C4FF)),
+                  SizedBox(height: 10),
+                  Text('This page could not be loaded.', textAlign: TextAlign.center),
+                ]),
+              ),
+            ),
           ),
         ),
-      ),
-    ),
-  );
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -78,8 +108,8 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           ),
         ],
       ),
-      body: FutureBuilder<List<String>>(
-        future: _pages,
+      body: FutureBuilder<(List<String>, int)>(
+        future: _readerData,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
@@ -90,7 +120,8 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
               child: Text('Could not load chapter pages.\n${snapshot.error}', textAlign: TextAlign.center),
             ));
           }
-          final pages = snapshot.data ?? const <String>[];
+          final pages = snapshot.data!.$1;
+          final initialPage = snapshot.data!.$2;
           if (pages.isEmpty) {
             return const Center(child: Text('No pages were returned for this chapter.'));
           }
@@ -103,8 +134,13 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           return Stack(
             children: [
               PageView.builder(
+                key: ValueKey('reader-${widget.chapter.id}'),
+                controller: PageController(initialPage: initialPage),
                 itemCount: pages.length,
-                onPageChanged: (index) => setState(() => _currentPage = index),
+                onPageChanged: (index) {
+                  setState(() => _currentPage = index);
+                  _saveProgress(index, pages.length);
+                },
                 itemBuilder: (context, index) => _pageImage(pages[index]),
               ),
               Positioned(
@@ -119,7 +155,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                      child: Text('${_currentPage + 1} / ${pages.length}', style: const TextStyle(fontSize: 12)),
+                      child: Text(
+                        '${_currentPage + 1} / ${pages.length}${_hasRestoredProgress ? ' · Resumed' : ''}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
                     ),
                   ),
                 ),
