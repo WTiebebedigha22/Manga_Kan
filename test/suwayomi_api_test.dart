@@ -73,6 +73,20 @@ void main() {
       api.close();
     });
 
+    test('fetches chapter page paths', () async {
+      final api = SuwayomiApi(client: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['variables']['chapterId'], 21);
+        return http.Response(jsonEncode({'data': {'fetchChapterPages': {
+          'pages': ['/api/v1/manga/7/chapter/21/page/0', '/api/v1/manga/7/chapter/21/page/1']
+        }}}), 200);
+      }));
+      final pages = await api.fetchChapterPages('http://localhost:4567', 21);
+      expect(pages, hasLength(2));
+      expect(pages.first, contains('/page/0'));
+      api.close();
+    });
+
     test('surfaces GraphQL errors', () async {
       final api = SuwayomiApi(client: MockClient((_) async =>
         http.Response(jsonEncode({'errors': [{'message': 'Authentication required'}]}), 200)));
