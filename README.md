@@ -6,7 +6,7 @@ Manga_kan is an independent, first-party Flutter client for manga, manhwa, manhu
 
 ## Current status
 
-The repository currently contains the product foundation: a responsive dark-first application shell, navigation placeholders, persistent Suwayomi server URL configuration, and a basic `/api/v1/settings` reachability check. Source browsing, search, manga details, chapter lists, the reader, downloads, authentication and sync are not implemented yet.
+The repository contains a responsive dark-first application shell, persistent Suwayomi server URL configuration, a server reachability check, and an initial typed GraphQL integration. The Sources screen loads installed sources from the connected server; selecting a source fetches its first page of popular titles. Search, manga detail pages, chapter lists, the reader, downloads, authentication and cross-device sync remain in development.
 
 ## Getting started
 
@@ -14,7 +14,7 @@ Install Flutter (Dart SDK 3.4+; Flutter 3.22+), then:
 
 ```bash
 flutter pub get
-flutter analyze
+flutter analyze --no-fatal-infos
 flutter test
 flutter run
 ```
