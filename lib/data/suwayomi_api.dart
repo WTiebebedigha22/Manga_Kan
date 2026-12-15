@@ -20,16 +20,57 @@ class MangaSource {
 }
 
 class SourceManga {
-  const SourceManga({required this.id, required this.title, this.author});
+  const SourceManga({required this.id, required this.title, this.author, this.thumbnailUrl, this.description, this.artist, this.status, this.genres = const [], this.inLibrary = false});
   final int id;
   final String title;
   final String? author;
+  final String? thumbnailUrl;
+  final String? description;
+  final String? artist;
+  final String? status;
+  final List<String> genres;
+  final bool inLibrary;
 
   factory SourceManga.fromJson(Map<String, dynamic> json) => SourceManga(
-    id: (json['id'] as num).toInt(),
+    id: int.parse(json['id'].toString()),
     title: json['title'] as String? ?? 'Untitled',
     author: json['author'] as String?,
+    thumbnailUrl: json['thumbnailUrl'] as String?,
+    description: json['description'] as String?,
+    artist: json['artist'] as String?,
+    status: json['status']?.toString(),
+    genres: (json['genre'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList(),
+    inLibrary: json['inLibrary'] as bool? ?? false,
   );
+}
+
+class MangaChapter {
+  const MangaChapter({required this.id, required this.name, required this.chapterNumber, this.scanlator, this.uploadDate, this.pageCount = 0, this.isRead = false, this.isDownloaded = false});
+  final int id;
+  final String name;
+  final double chapterNumber;
+  final String? scanlator;
+  final String? uploadDate;
+  final int pageCount;
+  final bool isRead;
+  final bool isDownloaded;
+
+  factory MangaChapter.fromJson(Map<String, dynamic> json) => MangaChapter(
+    id: int.parse(json['id'].toString()),
+    name: json['name'] as String? ?? 'Chapter',
+    chapterNumber: double.tryParse(json['chapterNumber'].toString()) ?? 0,
+    scanlator: json['scanlator'] as String?,
+    uploadDate: json['uploadDate']?.toString(),
+    pageCount: int.tryParse(json['pageCount'].toString()) ?? 0,
+    isRead: json['isRead'] as bool? ?? false,
+    isDownloaded: json['isDownloaded'] as bool? ?? false,
+  );
+}
+
+class MangaDetails {
+  const MangaDetails({required this.manga, required this.chapters});
+  final SourceManga manga;
+  final List<MangaChapter> chapters;
 }
 
 class SuwayomiApi {
@@ -41,11 +82,11 @@ class SuwayomiApi {
     return base.resolve('/api/graphql');
   }
 
-  Future<Map<String, dynamic>> _query(String baseUrl, String query) async {
+  Future<Map<String, dynamic>> _query(String baseUrl, String query, [Map<String, dynamic> variables = const {}]) async {
     final response = await _client.post(
       _endpoint(baseUrl),
       headers: const {'content-type': 'application/json', 'accept': 'application/json'},
-      body: jsonEncode({'query': query}),
+      body: jsonEncode({'query': query, 'variables': variables}),
     ).timeout(const Duration(seconds: 20));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('Suwayomi returned HTTP ${response.statusCode}.');
@@ -73,19 +114,50 @@ class SuwayomiApi {
     return nodes.map((item) => MangaSource.fromJson(item as Map<String, dynamic>)).toList();
   }
 
-  Future<List<SourceManga>> fetchPopularManga(String baseUrl, int sourceId) async {
-    final query = '''
-      mutation MangaKanPopular {
-        fetchSourceManga(input: { source: "$sourceId", type: POPULAR, page: 1 }) {
-          mangas { id title author }
+  Future<List<SourceManga>> fetchPopularManga(String baseUrl, int sourceId) =>
+      _fetchSourceManga(baseUrl, sourceId, 'POPULAR');
+
+  Future<List<SourceManga>> searchSourceManga(String baseUrl, int sourceId, String search) =>
+      _fetchSourceManga(baseUrl, sourceId, 'SEARCH', search: search);
+
+  Future<List<SourceManga>> _fetchSourceManga(String baseUrl, int sourceId, String type, {String? search}) async {
+    const query = r'''
+      mutation MangaKanSourceManga($source: LongString!, $type: FetchSourceMangaType!, $page: Int!, $query: String) {
+        fetchSourceManga(input: { source: $source, type: $type, page: $page, query: $query }) {
+          mangas { id title author thumbnailUrl description artist status genre inLibrary }
           hasNextPage
         }
       }
     ''';
-    final data = await _query(baseUrl, query);
+    final data = await _query(baseUrl, query, {
+      'source': sourceId.toString(),
+      'type': type,
+      'page': 1,
+      'query': search,
+    });
     final payload = data['fetchSourceManga'] as Map<String, dynamic>? ?? const {};
     final mangas = payload['mangas'] as List<dynamic>? ?? const [];
     return mangas.map((item) => SourceManga.fromJson(item as Map<String, dynamic>)).toList();
+  }
+
+  Future<MangaDetails> fetchMangaDetails(String baseUrl, int mangaId) async {
+    const query = r'''
+      mutation MangaKanDetails($id: Int!) {
+        fetchMangaAndChapters(input: { id: $id, fetchManga: true, fetchChapters: true }) {
+          manga { id title author artist description genre status thumbnailUrl inLibrary }
+          chapters { id name chapterNumber scanlator uploadDate pageCount isRead isDownloaded }
+        }
+      }
+    ''';
+    final data = await _query(baseUrl, query, {'id': mangaId});
+    final payload = data['fetchMangaAndChapters'] as Map<String, dynamic>? ?? const {};
+    final manga = payload['manga'] as Map<String, dynamic>?;
+    if (manga == null) throw Exception('Suwayomi did not return manga details.');
+    final chapters = payload['chapters'] as List<dynamic>? ?? const [];
+    return MangaDetails(
+      manga: SourceManga.fromJson(manga),
+      chapters: chapters.map((item) => MangaChapter.fromJson(item as Map<String, dynamic>)).toList(),
+    );
   }
 
   void close() => _client.close();
