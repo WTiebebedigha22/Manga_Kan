@@ -29,7 +29,7 @@ void main() {
     test('surfaces GraphQL errors', () async {
       final api = SuwayomiApi(client: MockClient((_) async =>
         http.Response(jsonEncode({'errors': [{'message': 'Authentication required'}]}), 200)));
-      expect(() => api.getSources('http://localhost:4567'), throwsException);
+      await expectLater(api.getSources('http://localhost:4567'), throwsException);
       api.close();
     });
   });
