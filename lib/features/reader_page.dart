@@ -34,6 +34,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   bool _hasRestoredProgress = false;
   bool? _pageFlipEnabled;
   bool? _twoPageSpreadEnabled;
+  bool? _rightToLeftEnabled;
 
   bool _isFoldableInnerScreen(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -50,6 +51,16 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     final media = MediaQuery.of(context);
     final canFitSpread = _isFoldableInnerScreen(context) && media.size.width >= 600;
     return canFitSpread && (_twoPageSpreadEnabled ?? true);
+  }
+
+  bool _useRightToLeft() => _rightToLeftEnabled ?? false;
+
+  Future<void> _toggleReadingDirection() async {
+    final enabled = !_useRightToLeft();
+    _pageController?.dispose();
+    _pageController = null;
+    setState(() => _rightToLeftEnabled = enabled);
+    await widget.progressStore.setRightToLeftEnabled(enabled);
   }
 
   Future<void> _toggleTwoPageSpread(BuildContext context) async {
@@ -72,6 +83,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     super.initState();
     _pageFlipEnabled = widget.progressStore.pageFlipEnabled;
     _twoPageSpreadEnabled = widget.progressStore.twoPageSpreadEnabled;
+    _rightToLeftEnabled = widget.progressStore.rightToLeftEnabled;
     _readerData = _loadReaderData();
   }
 
@@ -149,6 +161,14 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         backgroundColor: const Color(0xFF191522),
         title: Text(widget.chapter.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (!_vertical)
+            IconButton(
+              tooltip: _useRightToLeft()
+                  ? 'Switch to left-to-right reading'
+                  : 'Switch to right-to-left reading',
+              onPressed: _toggleReadingDirection,
+              icon: const Icon(Icons.swap_horiz_rounded),
+            ),
           if (!_vertical && _isFoldableInnerScreen(context))
             IconButton(
               tooltip: _useTwoPageSpread(context)
@@ -197,14 +217,16 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           }
           final spread = _useTwoPageSpread(context);
           final flip = _usePageFlip(context);
+          final rightToLeft = _useRightToLeft();
           final itemCount = spread ? (pages.length + 1) ~/ 2 : pages.length;
           final startingItem = spread ? _currentPage ~/ 2 : _currentPage;
           return Stack(
             children: [
               PageView.builder(
-                key: ValueKey('reader-${widget.chapter.id}-${flip}-${spread}'),
+                key: ValueKey('reader-${widget.chapter.id}-${flip}-${spread}-${rightToLeft}'),
                 controller: _pageController ??= PageController(initialPage: startingItem),
                 itemCount: itemCount,
+                reverse: rightToLeft,
                 onPageChanged: (index) {
                   final pageIndex = spread ? index * 2 : index;
                   setState(() => _currentPage = pageIndex);
@@ -215,14 +237,23 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                   final pageContent = spread
                       ? Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(child: _pageImage(pages[firstPage])),
-                            Expanded(
-                              child: firstPage + 1 < pages.length
-                                  ? _pageImage(pages[firstPage + 1])
-                                  : const SizedBox.shrink(),
-                            ),
-                          ],
+                          children: rightToLeft
+                              ? [
+                                  Expanded(
+                                    child: firstPage + 1 < pages.length
+                                        ? _pageImage(pages[firstPage + 1])
+                                        : const SizedBox.shrink(),
+                                  ),
+                                  Expanded(child: _pageImage(pages[firstPage])),
+                                ]
+                              : [
+                                  Expanded(child: _pageImage(pages[firstPage])),
+                                  Expanded(
+                                    child: firstPage + 1 < pages.length
+                                        ? _pageImage(pages[firstPage + 1])
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ],
                         )
                       : _pageImage(pages[firstPage]);
                   if (!flip) return pageContent;
