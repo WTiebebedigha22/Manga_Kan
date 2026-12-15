@@ -5,6 +5,7 @@ import 'data/suwayomi_api.dart';
 import 'data/manga_library_store.dart';
 import 'data/reading_progress_store.dart';
 import 'data/chapter_download_store.dart';
+import 'theme/app_theme.dart';
 import 'features/reader_page.dart';
 
 const _ink = Color(0xFF100D18);
@@ -17,43 +18,34 @@ const _muted = Color(0xFFAAA1B9);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final preferences = await SharedPreferences.getInstance();
-  runApp(MangaKanApp(preferences: preferences));
+  runApp(MangaKanApp(
+    preferences: preferences,
+    themeController: MangaKanThemeController(preferences),
+  ));
 }
 
 class MangaKanApp extends StatelessWidget {
-  const MangaKanApp({super.key, required this.preferences});
+  const MangaKanApp({
+    super.key,
+    required this.preferences,
+    required this.themeController,
+  });
   final SharedPreferences preferences;
+  final MangaKanThemeController themeController;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Manga_kan',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: _ink,
-        colorScheme: const ColorScheme.dark(
-          primary: _violet,
-          secondary: _lavender,
-          surface: _surface,
-        ),
-        useMaterial3: true,
-        fontFamily: 'Roboto',
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: _surfaceAlt,
-          hintStyle: const TextStyle(color: _muted),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(color: Colors.white.withOpacity(.06)),
-          ),
+    return AnimatedBuilder(
+      animation: themeController,
+      builder: (context, _) => MaterialApp(
+        title: 'Manga_kan',
+        debugShowCheckedModeBanner: false,
+        theme: themeController.theme,
+        home: MangaKanShell(
+          preferences: preferences,
+          themeController: themeController,
         ),
       ),
-      home: MangaKanShell(preferences: preferences),
     );
   }
 }
@@ -61,8 +53,9 @@ class MangaKanApp extends StatelessWidget {
 enum _Destination { discover, library, sources, downloads, settings }
 
 class MangaKanShell extends StatefulWidget {
-  const MangaKanShell({super.key, required this.preferences});
+  const MangaKanShell({super.key, required this.preferences, required this.themeController});
   final SharedPreferences preferences;
+  final MangaKanThemeController themeController;
 
   @override
   State<MangaKanShell> createState() => _MangaKanShellState();
@@ -796,6 +789,16 @@ class _MangaKanShellState extends State<MangaKanShell> {
     );
   }
 
+  Widget _themeChoice(MangaKanPalette palette, String label, Color swatch) {
+    final selected = themeController.palette == palette;
+    return ChoiceChip(
+      avatar: CircleAvatar(radius: 7, backgroundColor: swatch),
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => themeController.setPalette(palette),
+    );
+  }
+
   Widget _settings() => ListView(
     padding: const EdgeInsets.all(22),
     children: [
@@ -803,6 +806,64 @@ class _MangaKanShellState extends State<MangaKanShell> {
       const SizedBox(height: 6),
       const Text('Configure how Manga_kan connects to your reading library.', style: TextStyle(color: _muted, fontSize: 12)),
       const SizedBox(height: 25),
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Appearance', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 5),
+          const Text('Choose the atmosphere and accent colour for your reading space.', style: TextStyle(color: _muted, fontSize: 12)),
+          const SizedBox(height: 18),
+          const Text('Theme collections', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _themeChoice(MangaKanPalette.midnight, 'Midnight', const Color(0xFF9B75E8)),
+            _themeChoice(MangaKanPalette.lunora, 'Lunora Bloom', const Color(0xFFE78DB8)),
+            _themeChoice(MangaKanPalette.crunchyroll, 'Anime Ember', const Color(0xFFFF7A18)),
+            _themeChoice(MangaKanPalette.amoled, 'AMOLED', const Color(0xFF8B9BFF)),
+          ]),
+          const SizedBox(height: 20),
+          const Text('Appearance mode', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+          const SizedBox(height: 9),
+          SegmentedButton<Brightness>(
+            segments: const [
+              ButtonSegment(value: Brightness.dark, icon: Icon(Icons.dark_mode_outlined), label: Text('Dark')),
+              ButtonSegment(value: Brightness.light, icon: Icon(Icons.light_mode_outlined), label: Text('Light')),
+            ],
+            selected: {themeController.brightness},
+            onSelectionChanged: (values) => themeController.setBrightness(values.first),
+          ),
+          const SizedBox(height: 20),
+          const Text('Accent colour', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+          const SizedBox(height: 11),
+          Wrap(spacing: 12, runSpacing: 10, children: List.generate(
+            MangaKanThemeController.accents.length,
+            (index) {
+              final color = MangaKanThemeController.accents[index];
+              final selected = themeController.accentValue == index;
+              return InkWell(
+                onTap: () => themeController.setAccent(index),
+                borderRadius: BorderRadius.circular(30),
+                child: Container(
+                  width: 34, height: 34,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: selected ? Theme.of(context).colorScheme.onSurface : Colors.transparent,
+                      width: 3,
+                    ),
+                  ),
+                  child: selected ? const Icon(Icons.check, size: 17, color: Colors.white) : null,
+                ),
+              );
+            },
+          )),
+          const SizedBox(height: 12),
+          Text('Your theme and colour choices are saved on this device.', style: TextStyle(color: _muted, fontSize: 11)),
+        ]),
+      ),
+      const SizedBox(height: 16),
       Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(18)),
