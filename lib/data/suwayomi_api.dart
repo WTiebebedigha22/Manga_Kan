@@ -11,7 +11,7 @@ class MangaSource {
   final bool supportsLatest;
 
   factory MangaSource.fromJson(Map<String, dynamic> json) => MangaSource(
-    id: (json['id'] as num).toInt(),
+    id: int.parse(json['id'].toString()),
     name: json['name'] as String? ?? 'Unknown source',
     lang: json['lang'] as String? ?? 'unknown',
     displayName: json['displayName'] as String? ?? json['name'] as String? ?? 'Unknown source',
