@@ -638,7 +638,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
                         subtitle: Text('${chapter.pageCount} pages${chapter.scanlator?.isNotEmpty == true ? ' · ${chapter.scanlator}' : ''}', style: const TextStyle(color: _muted, fontSize: 10)),
                         trailing: IconButton(
                           tooltip: _downloadStore.get(_serverController.text.trim(), chapter.id)?.isComplete == true ? 'Downloaded' : 'Download chapter',
-                          onPressed: _downloadActivity.containsKey('${_serverController.text.trim()}|${chapter.id}') ? null : () => _downloadChapter(item.title, chapter),
+                          onPressed: (_downloadStore.get(_serverController.text.trim(), chapter.id)?.isComplete == true || _downloadActivity.containsKey('${_serverController.text.trim()}|${chapter.id}')) ? null : () => _downloadChapter(item.title, chapter),
                           icon: Icon(
                             _downloadStore.get(_serverController.text.trim(), chapter.id)?.isComplete == true
                                 ? Icons.download_done
