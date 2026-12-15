@@ -39,11 +39,11 @@ Build a polished, dependable reading experience for manga, manhwa, manhua and we
 
 1. **Foundation** — repository, product documentation, Flutter shell, CI and server connection setup.
 2. **Discovery** — source listing, popular-title browsing, source search, manga details and chapter metadata are implemented in the initial form; filters and pagination remain next.
-3. **Library** — categories, favourites, reading status, history and progress synchronisation.
+3. **Library** — persistent local save/remove and a library screen are implemented. Categories, reading status, history, server sync and progress synchronisation remain.
 4. **Reader** — initial chapter-page fetching, vertical and paged reading layouts, zoom and page navigation are implemented; reading direction, gestures, keyboard navigation and accessibility refinements remain.
 5. **Offline** — download queue, storage management, retries and offline chapter access.
 6. **Release quality** — backup/restore, security, performance, regression tests and platform packaging/signing.
 
 ## Current status
 
-This is the product roadmap, not a claim that every listed feature is already available. The current app includes the responsive shell, server configuration, typed Suwayomi GraphQL integration, installed-source discovery, popular browsing, source search, manga details, chapter lists and an initial online reader. Library persistence, offline downloads, authentication, cross-device sync and release signing are not implemented yet. CI is still running for the latest commits; the current changes are not yet marked as verified.
+This is the product roadmap, not a claim that every listed feature is already available. The current app includes the responsive shell, server configuration, typed Suwayomi GraphQL integration, installed-source discovery, popular browsing, source search, manga details, chapter lists, an initial online reader and a persistent local manga library. Offline downloads, reading-progress sync, authentication, cross-device sync and release signing are not implemented yet. CI is still running for the latest commits; the current changes are not yet marked as verified.
