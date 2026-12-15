@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'data/suwayomi_api.dart';
 import 'data/manga_library_store.dart';
 import 'data/reading_progress_store.dart';
+import 'data/chapter_download_store.dart';
 import 'features/reader_page.dart';
 
 const _ink = Color(0xFF100D18);
@@ -76,6 +77,9 @@ class _MangaKanShellState extends State<MangaKanShell> {
   late final SuwayomiApi _api;
   late final MangaLibraryStore _libraryStore;
   late final ReadingProgressStore _progressStore;
+  late final ChapterDownloadStore _downloadStore;
+  List<DownloadedChapter> _downloads = [];
+  final Map<String, String> _downloadActivity = {};
   List<SavedManga> _library = [];
   List<MangaSource> _sources = [];
   bool _loadingSources = false;
@@ -88,6 +92,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
     _api = SuwayomiApi();
     _libraryStore = MangaLibraryStore(widget.preferences);
     _progressStore = ReadingProgressStore(widget.preferences);
+    _downloadStore = ChapterDownloadStore(widget.preferences);
+    _downloads = _downloadStore.loadAll();
     _library = _libraryStore.load();
     _serverController = TextEditingController(
       text: widget.preferences.getString('server_url') ?? '',
@@ -98,6 +104,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
   void dispose() {
     _serverController.dispose();
     _api.close();
+    _downloadStore.close();
     super.dispose();
   }
 
@@ -319,7 +326,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
     _Destination.discover => _discover(),
     _Destination.library => _libraryView(),
     _Destination.sources => _sourcesView(),
-    _Destination.downloads => _emptyState(Icons.download_for_offline_outlined, 'Read anywhere', 'Downloaded chapters will be available here for offline reading.'),
+    _Destination.downloads => _downloadsView(),
     _Destination.settings => _settings(),
   };
 
@@ -629,7 +636,18 @@ class _MangaKanShellState extends State<MangaKanShell> {
                         leading: Icon(chapter.isRead ? Icons.check_circle : Icons.menu_book_outlined, color: chapter.isRead ? const Color(0xFF63D6A1) : _lavender, size: 19),
                         title: Text(chapter.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                         subtitle: Text('${chapter.pageCount} pages${chapter.scanlator?.isNotEmpty == true ? ' · ${chapter.scanlator}' : ''}', style: const TextStyle(color: _muted, fontSize: 10)),
-                        trailing: chapter.isDownloaded ? const Icon(Icons.download_done, color: Color(0xFF63D6A1), size: 18) : null,
+                        trailing: IconButton(
+                          tooltip: _downloadStore.get(_serverController.text.trim(), chapter.id)?.isComplete == true ? 'Downloaded' : 'Download chapter',
+                          onPressed: _downloadActivity.containsKey('${_serverController.text.trim()}|${chapter.id}') ? null : () => _downloadChapter(item.title, chapter),
+                          icon: Icon(
+                            _downloadStore.get(_serverController.text.trim(), chapter.id)?.isComplete == true
+                                ? Icons.download_done
+                                : Icons.download_for_offline_outlined,
+                            color: _downloadStore.get(_serverController.text.trim(), chapter.id)?.isComplete == true
+                                ? const Color(0xFF63D6A1) : _lavender,
+                            size: 19,
+                          ),
+                        ),
                         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                           builder: (_) => MangaReaderPage(
                             api: _api,
@@ -704,6 +722,243 @@ class _MangaKanShellState extends State<MangaKanShell> {
               ),
         ),
       ],
+    );
+  }
+
+
+  String _downloadKey(String server, int chapterId) => '${server.trim().replaceAll(RegExp(r'/+
+    final saved = SavedManga.fromManga(manga, _serverController.text.trim());
+    final updated = await _libraryStore.save(saved);
+    if (!mounted) return;
+    setState(() => _library = updated);
+  }
+
+  Future<void> _removeFromLibrary(SavedManga manga) async {
+    final updated = await _libraryStore.remove(manga);
+    if (!mounted) return;
+    setState(() => _library = updated);
+  }
+
+  bool _isSaved(SourceManga manga) => _library.any(
+    (item) => item.id == manga.id && item.serverUrl == _serverController.text.trim(),
+  );
+
+  Widget _libraryView() {
+    if (_library.isEmpty) {
+      return _emptyState(
+        Icons.collections_bookmark_outlined,
+        'Your library starts here',
+        'Save titles from your connected sources and they will appear here, even after you restart Manga_kan.',
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+      itemCount: _library.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final item = _library[index];
+        return Material(
+          color: _surface,
+          borderRadius: BorderRadius.circular(14),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+            leading: item.thumbnailUrl == null
+              ? const CircleAvatar(backgroundColor: _surfaceAlt, child: Icon(Icons.menu_book_outlined, color: _lavender))
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: Image.network(
+                    item.thumbnailUrl!.startsWith('http')
+                      ? item.thumbnailUrl!
+                      : '${item.serverUrl}${item.thumbnailUrl!.startsWith('/') ? '' : '/'}${item.thumbnailUrl}',
+                    width: 44,
+                    height: 58,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const Icon(Icons.menu_book_outlined, color: _lavender),
+                  ),
+                ),
+            title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(item.author ?? 'Saved manga', style: const TextStyle(color: _muted, fontSize: 11)),
+            trailing: IconButton(
+              tooltip: 'Remove from library',
+              onPressed: () => _removeFromLibrary(item),
+              icon: const Icon(Icons.bookmark_remove_outlined, color: _lavender),
+            ),
+            onTap: () {
+              _serverController.text = item.serverUrl;
+              _openMangaDetails(item.toSourceManga());
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _settings() => ListView(
+    padding: const EdgeInsets.all(22),
+    children: [
+      const Text('Preferences and connections', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 6),
+      const Text('Configure how Manga_kan connects to your reading library.', style: TextStyle(color: _muted, fontSize: 12)),
+      const SizedBox(height: 25),
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Suwayomi server', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 7),
+          const Text('Enter the address of your server. Use a reachable LAN or HTTPS address.', style: TextStyle(color: _muted, fontSize: 12)),
+          const SizedBox(height: 16),
+          TextField(controller: _serverController, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Server URL', hintText: 'http://192.168.1.10:4567')),
+          const SizedBox(height: 14),
+          Row(children: [
+            FilledButton.icon(
+              onPressed: _checking ? null : _connect,
+              icon: _checking ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link, size: 17),
+              label: Text(_checking ? 'Checking…' : 'Save and test'),
+            ),
+            const SizedBox(width: 10),
+            if (_connected) const Icon(Icons.check_circle, color: Color(0xFF63D6A1)),
+          ]),
+          if (_connectionMessage != null) ...[
+            const SizedBox(height: 12),
+            Text(_connectionMessage!, style: TextStyle(fontSize: 12, color: _connected ? const Color(0xFF63D6A1) : Colors.orangeAccent)),
+          ],
+        ]),
+      ),
+      const SizedBox(height: 16),
+      Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(18)),
+        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('About Manga_kan', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          SizedBox(height: 8),
+          Text('漫画館  ·  A home for every story.', style: TextStyle(color: _lavender)),
+          SizedBox(height: 5),
+          Text('Version 0.1.0 · Early development', style: TextStyle(color: _muted, fontSize: 11)),
+          SizedBox(height: 10),
+          Text('The product logo will be added when the final artwork is supplied.', style: TextStyle(color: _muted, fontSize: 11)),
+        ]),
+      ),
+    ],
+  );
+
+  Widget _emptyState(IconData icon, String title, String message) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(30),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 76, height: 76, decoration: BoxDecoration(color: _violet.withOpacity(.13), borderRadius: BorderRadius.circular(23)), child: Icon(icon, color: _lavender, size: 34)),
+          const SizedBox(height: 20),
+          Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Text(message, textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 12, height: 1.5)),
+          const SizedBox(height: 20),
+          OutlinedButton(onPressed: () => setState(() => _destination = _Destination.settings), child: const Text('Configure server')),
+        ]),
+      ),
+    ),
+  );
+}
+
+class _Feature {
+  const _Feature(this.icon, this.title, this.description);
+  final IconData icon;
+  final String title;
+  final String description;
+}
+), '')}|$chapterId';
+
+  Future<void> _downloadChapter(String mangaTitle, MangaChapter chapter) async {
+    final server = _serverController.text.trim();
+    if (server.isEmpty) return;
+    final key = _downloadKey(server, chapter.id);
+    setState(() => _downloadActivity[key] = 'Preparing chapter…');
+    try {
+      final pages = await _api.fetchChapterPages(server, chapter.id);
+      final result = await _downloadStore.downloadChapter(
+        serverUrl: server,
+        chapterId: chapter.id,
+        chapterName: chapter.name,
+        mangaTitle: mangaTitle,
+        pageUrls: pages,
+        onProgress: (completed, total) {
+          if (mounted) setState(() => _downloadActivity[key] = 'Downloading $completed / $total');
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _downloads = _downloadStore.loadAll();
+        _downloadActivity.remove(key);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${result.mangaTitle} · ${result.chapterName} saved for offline reading.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _downloads = _downloadStore.loadAll();
+        _downloadActivity.remove(key);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Download failed: $error')),
+      );
+    }
+  }
+
+  Future<void> _removeDownload(DownloadedChapter item) async {
+    await _downloadStore.remove(item);
+    if (!mounted) return;
+    setState(() => _downloads = _downloadStore.loadAll());
+  }
+
+  Widget _downloadsView() {
+    if (_downloads.isEmpty) {
+      return _emptyState(Icons.download_for_offline_outlined, 'Read anywhere', 'Download chapters from a manga’s chapter list. Completed chapters stay on this device for offline reading.');
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+      itemCount: _downloads.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final item = _downloads[index];
+        final complete = item.isComplete;
+        final activity = _downloadActivity[_downloadKey(item.serverUrl, item.chapterId)];
+        return Material(
+          color: _surface,
+          borderRadius: BorderRadius.circular(14),
+          child: ListTile(
+            leading: Icon(
+              complete ? Icons.download_done : item.status == 'downloading' ? Icons.downloading : Icons.error_outline,
+              color: complete ? const Color(0xFF63D6A1) : Colors.orangeAccent,
+            ),
+            title: Text(item.mangaTitle, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('${item.chapterName} · ${complete ? '${item.pages.length} pages · Available offline' : activity ?? item.status}', style: const TextStyle(color: _muted, fontSize: 11)),
+            trailing: IconButton(
+              tooltip: 'Remove download',
+              onPressed: () => _removeDownload(item),
+              icon: const Icon(Icons.delete_outline, color: _muted),
+            ),
+            onTap: complete
+                ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => MangaReaderPage(
+                      api: _api,
+                      serverUrl: item.serverUrl,
+                      chapter: MangaChapter(
+                        id: item.chapterId,
+                        name: item.chapterName,
+                        chapterNumber: 0,
+                        pageCount: item.pages.length,
+                      ),
+                      progressStore: _progressStore,
+                      mangaTitle: item.mangaTitle,
+                      offlinePages: item.pages,
+                    ),
+                  ))
+                : null,
+          ),
+        );
+      },
     );
   }
 
