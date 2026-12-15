@@ -94,6 +94,9 @@ class _MangaKanShellState extends State<MangaKanShell> {
     _progressStore = ReadingProgressStore(widget.preferences);
     _downloadStore = ChapterDownloadStore(widget.preferences);
     _downloads = _downloadStore.loadAll();
+    _downloadStore.recoverInterruptedDownloads().then((items) {
+      if (mounted) setState(() => _downloads = items);
+    });
     _library = _libraryStore.load();
     _serverController = TextEditingController(
       text: widget.preferences.getString('server_url') ?? '',
@@ -906,7 +909,55 @@ class _Feature {
     }
   }
 
+  Future<void> _retryDownload(DownloadedChapter item) async {
+    final key = _downloadKey(item.serverUrl, item.chapterId);
+    if (_downloadActivity.containsKey(key)) return;
+    setState(() => _downloadActivity[key] = 'Preparing retry…');
+    try {
+      final pages = await _api.fetchChapterPages(item.serverUrl, item.chapterId);
+      final result = await _downloadStore.downloadChapter(
+        serverUrl: item.serverUrl,
+        chapterId: item.chapterId,
+        chapterName: item.chapterName,
+        mangaTitle: item.mangaTitle,
+        pageUrls: pages,
+        onProgress: (completed, total) {
+          if (mounted) setState(() => _downloadActivity[key] = 'Downloading $completed / $total');
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _downloads = _downloadStore.loadAll();
+        _downloadActivity.remove(key);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${result.mangaTitle} · ${result.chapterName} downloaded.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _downloads = _downloadStore.loadAll();
+        _downloadActivity.remove(key);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Retry failed: $error')),
+      );
+    }
+  }
+
   Future<void> _removeDownload(DownloadedChapter item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove downloaded chapter?'),
+        content: Text('This removes the local pages for "${item.mangaTitle} · ${item.chapterName}".'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
     await _downloadStore.remove(item);
     if (!mounted) return;
     setState(() => _downloads = _downloadStore.loadAll());
@@ -934,10 +985,23 @@ class _Feature {
             ),
             title: Text(item.mangaTitle, style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text('${item.chapterName} · ${complete ? '${item.pages.length} pages · Available offline' : activity ?? item.status}', style: const TextStyle(color: _muted, fontSize: 11)),
-            trailing: IconButton(
-              tooltip: 'Remove download',
-              onPressed: () => _removeDownload(item),
-              icon: const Icon(Icons.delete_outline, color: _muted),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!complete && item.status != 'downloading')
+                  IconButton(
+                    tooltip: 'Retry download',
+                    onPressed: _downloadActivity.containsKey(_downloadKey(item.serverUrl, item.chapterId))
+                        ? null
+                        : () => _retryDownload(item),
+                    icon: const Icon(Icons.refresh_rounded, color: _lavender),
+                  ),
+                IconButton(
+                  tooltip: 'Remove download',
+                  onPressed: () => _removeDownload(item),
+                  icon: const Icon(Icons.delete_outline, color: _muted),
+                ),
+              ],
             ),
             onTap: complete
                 ? () => Navigator.of(context).push(MaterialPageRoute<void>(
