@@ -1,0 +1,480 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+
+const _ink = Color(0xFF100D18);
+const _surface = Color(0xFF191522);
+const _surfaceAlt = Color(0xFF211B2D);
+const _violet = Color(0xFF9B75E8);
+const _lavender = Color(0xFFD7C4FF);
+const _muted = Color(0xFFAAA1B9);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final preferences = await SharedPreferences.getInstance();
+  runApp(MangaKanApp(preferences: preferences));
+}
+
+class MangaKanApp extends StatelessWidget {
+  const MangaKanApp({super.key, required this.preferences});
+  final SharedPreferences preferences;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Manga_kan',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: _ink,
+        colorScheme: const ColorScheme.dark(
+          primary: _violet,
+          secondary: _lavender,
+          surface: _surface,
+        ),
+        useMaterial3: true,
+        fontFamily: 'Roboto',
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: _surfaceAlt,
+          hintStyle: const TextStyle(color: _muted),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide.none,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide(color: Colors.white.withOpacity(.06)),
+          ),
+        ),
+      ),
+      home: MangaKanShell(preferences: preferences),
+    );
+  }
+}
+
+enum _Destination { discover, library, sources, downloads, settings }
+
+class MangaKanShell extends StatefulWidget {
+  const MangaKanShell({super.key, required this.preferences});
+  final SharedPreferences preferences;
+
+  @override
+  State<MangaKanShell> createState() => _MangaKanShellState();
+}
+
+class _MangaKanShellState extends State<MangaKanShell> {
+  _Destination _destination = _Destination.discover;
+  late final TextEditingController _serverController;
+  bool _connected = false;
+  bool _checking = false;
+  String? _connectionMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _serverController = TextEditingController(
+      text: widget.preferences.getString('server_url') ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _serverController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _connect() async {
+    final raw = _serverController.text.trim();
+    if (raw.isEmpty) {
+      setState(() => _connectionMessage = 'Enter your Suwayomi server address.');
+      return;
+    }
+    final normalized = raw.replaceAll(RegExp(r'/+$'), '');
+    final uri = Uri.tryParse(normalized);
+    if (uri == null || !uri.hasAuthority ||
+        (uri.scheme != 'http' && uri.scheme != 'https')) {
+      setState(() => _connectionMessage = 'Use a valid http:// or https:// address.');
+      return;
+    }
+    setState(() {
+      _checking = true;
+      _connectionMessage = null;
+    });
+    try {
+      final response = await http
+          .get(Uri.parse('$normalized/api/v1/settings'))
+          .timeout(const Duration(seconds: 12));
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        await widget.preferences.setString('server_url', normalized);
+        if (!mounted) return;
+        setState(() {
+          _connected = true;
+          _connectionMessage = 'Server reachable. Manga_kan is connected.';
+        });
+      } else {
+        setState(() {
+          _connected = false;
+          _connectionMessage = 'Server responded with HTTP ${response.statusCode}. Check the address and server access settings.';
+        });
+      }
+    } catch (_) {
+      setState(() {
+        _connected = false;
+        _connectionMessage = 'Could not reach the server. Check the URL, network and server status.';
+      });
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  String get _title => switch (_destination) {
+    _Destination.discover => 'Discover',
+    _Destination.library => 'My library',
+    _Destination.sources => 'Sources',
+    _Destination.downloads => 'Downloads',
+    _Destination.settings => 'Settings',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final desktop = constraints.maxWidth >= 850;
+      final content = _buildContent();
+      return Scaffold(
+        body: SafeArea(
+          child: Row(
+            children: [
+              if (desktop) _desktopNavigation(),
+              Expanded(
+                child: Column(
+                  children: [
+                    _topBar(desktop),
+                    Expanded(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        child: content,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: desktop ? null : _mobileNavigation(),
+      );
+    });
+  }
+
+  Widget _desktopNavigation() {
+    return Container(
+      width: 248,
+      padding: const EdgeInsets.fromLTRB(18, 24, 12, 18),
+      decoration: BoxDecoration(
+        color: _surface.withOpacity(.72),
+        border: Border(right: BorderSide(color: Colors.white.withOpacity(.06))),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _brand(),
+          const SizedBox(height: 38),
+          const Padding(
+            padding: EdgeInsets.only(left: 12, bottom: 12),
+            child: Text('YOUR SPACE', style: TextStyle(color: _muted, fontSize: 10, letterSpacing: 1.8, fontWeight: FontWeight.w700)),
+          ),
+          ..._navItems(compact: false),
+          const Spacer(),
+          _serverStatus(),
+        ],
+      ),
+    );
+  }
+
+  Widget _brand() => Row(
+    children: [
+      Container(
+        width: 42, height: 42,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [_violet, Color(0xFF6240A5)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: const Icon(Icons.auto_stories_rounded, color: Colors.white, size: 23),
+      ),
+      const SizedBox(width: 11),
+      const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Manga_kan', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -.5)),
+          Text('漫画館  ·  YOUR STORY SPACE', style: TextStyle(fontSize: 8, color: _muted, letterSpacing: .8)),
+        ],
+      ),
+    ],
+  );
+
+  List<Widget> _navItems({required bool compact}) {
+    const items = [
+      (_Destination.discover, Icons.explore_outlined, 'Discover'),
+      (_Destination.library, Icons.collections_bookmark_outlined, 'Library'),
+      (_Destination.sources, Icons.travel_explore_rounded, 'Sources'),
+      (_Destination.downloads, Icons.download_for_offline_outlined, 'Downloads'),
+      (_Destination.settings, Icons.settings_outlined, 'Settings'),
+    ];
+    return items.map((item) {
+      final selected = _destination == item.$1;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 5),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(13),
+          onTap: () => setState(() => _destination = item.$1),
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 12, vertical: 12),
+            decoration: BoxDecoration(
+              color: selected ? _violet.withOpacity(.16) : Colors.transparent,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Row(
+              children: [
+                Icon(item.$2, size: 20, color: selected ? _lavender : _muted),
+                if (!compact) ...[
+                  const SizedBox(width: 12),
+                  Text(item.$3, style: TextStyle(color: selected ? Colors.white : _muted, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }).toList();
+  }
+
+  Widget _mobileNavigation() {
+    const items = [
+      (_Destination.discover, Icons.explore_outlined, 'Discover'),
+      (_Destination.library, Icons.collections_bookmark_outlined, 'Library'),
+      (_Destination.sources, Icons.travel_explore_rounded, 'Sources'),
+      (_Destination.downloads, Icons.download_for_offline_outlined, 'Downloads'),
+      (_Destination.settings, Icons.settings_outlined, 'Settings'),
+    ];
+    return NavigationBar(
+      backgroundColor: _surface,
+      selectedIndex: _destination.index,
+      onDestinationSelected: (index) => setState(() => _destination = _Destination.values[index]),
+      destinations: items.map((item) => NavigationDestination(icon: Icon(item.$2), label: item.$3)).toList(),
+    );
+  }
+
+  Widget _topBar(bool desktop) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(desktop ? 30 : 20, 22, desktop ? 34 : 20, 14),
+      child: Row(
+        children: [
+          if (!desktop) ...[_brand(), const Spacer()],
+          if (desktop) Text(_title, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+          if (!desktop) IconButton(onPressed: () => setState(() => _destination = _Destination.settings), icon: const Icon(Icons.tune_rounded)),
+          if (desktop) const Spacer(),
+          if (desktop) _serverStatus(),
+        ],
+      ),
+    );
+  }
+
+  Widget _serverStatus() => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+    decoration: BoxDecoration(color: _surfaceAlt, borderRadius: BorderRadius.circular(30)),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 7, height: 7, decoration: BoxDecoration(color: _connected ? const Color(0xFF63D6A1) : Colors.orangeAccent, shape: BoxShape.circle)),
+        const SizedBox(width: 8),
+        Text(_connected ? 'Server connected' : 'Server not connected', style: const TextStyle(fontSize: 11, color: _muted)),
+      ],
+    ),
+  );
+
+  Widget _buildContent() => switch (_destination) {
+    _Destination.discover => _discover(),
+    _Destination.library => _emptyState(Icons.collections_bookmark_outlined, 'Your library starts here', 'Save titles from your connected sources and they will appear here.'),
+    _Destination.sources => _emptyState(Icons.travel_explore_rounded, 'Explore sources', 'Connect your Suwayomi server to manage compatible sources and discover stories.'),
+    _Destination.downloads => _emptyState(Icons.download_for_offline_outlined, 'Read anywhere', 'Downloaded chapters will be available here for offline reading.'),
+    _Destination.settings => _settings(),
+  };
+
+  Widget _discover() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 36),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1100),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF302047), Color(0xFF1B1727), Color(0xFF171321)]),
+                  border: Border.all(color: _lavender.withOpacity(.12)),
+                ),
+                child: Stack(
+                  children: [
+                    Positioned(right: 8, top: 0, child: Icon(Icons.auto_stories_rounded, size: 115, color: _lavender.withOpacity(.08))),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('漫画館  /  THE HOUSE OF STORIES', style: TextStyle(color: _lavender, fontSize: 10, letterSpacing: 2, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 18),
+                        const Text('Every story\nhas a home.', style: TextStyle(fontSize: 34, height: 1.08, fontWeight: FontWeight.w900, letterSpacing: -1.1)),
+                        const SizedBox(height: 12),
+                        const Text('Discover manga, manhwa, manhua and more.', style: TextStyle(color: _muted, fontSize: 13)),
+                        const SizedBox(height: 22),
+                        FilledButton.icon(
+                          onPressed: () => setState(() => _destination = _Destination.sources),
+                          icon: const Icon(Icons.explore_outlined, size: 18),
+                          label: const Text('Explore sources'),
+                          style: FilledButton.styleFrom(backgroundColor: _violet, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 30),
+              TextField(
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Search titles, authors and genres'),
+                onSubmitted: (_) => setState(() => _destination = _Destination.sources),
+              ),
+              const SizedBox(height: 28),
+              const Text('Make it yours', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 5),
+              const Text('Your reading space, across every screen.', style: TextStyle(color: _muted, fontSize: 12)),
+              const SizedBox(height: 16),
+              LayoutBuilder(builder: (context, box) {
+                final columns = box.maxWidth > 760 ? 3 : (box.maxWidth > 470 ? 2 : 1);
+                final cards = [
+                  _Feature(Icons.library_add_outlined, 'Build your library', 'Collect favourites and keep your reading organised.'),
+                  _Feature(Icons.auto_awesome_outlined, 'Pick up anywhere', 'Keep your reading progress in one place.'),
+                  _Feature(Icons.offline_pin_outlined, 'Read offline', 'Keep chapters ready for when you are away.'),
+                ];
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, crossAxisSpacing: 12, mainAxisSpacing: 12, mainAxisExtent: 132),
+                  itemCount: cards.length,
+                  itemBuilder: (context, index) => Container(
+                    padding: const EdgeInsets.all(17),
+                    decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(17), border: Border.all(color: Colors.white.withOpacity(.05))),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(cards[index].icon, color: _lavender, size: 22),
+                      const SizedBox(height: 12),
+                      Text(cards[index].title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 4),
+                      Text(cards[index].description, style: const TextStyle(color: _muted, fontSize: 11, height: 1.35)),
+                    ]),
+                  ),
+                );
+              }),
+              if (!_connected) ...[
+                const SizedBox(height: 24),
+                _connectPrompt(),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _connectPrompt() => Container(
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(color: _surfaceAlt, borderRadius: BorderRadius.circular(17)),
+    child: Row(
+      children: [
+        const Icon(Icons.link_rounded, color: _lavender, size: 25),
+        const SizedBox(width: 13),
+        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Connect your server', style: TextStyle(fontWeight: FontWeight.w700)),
+          SizedBox(height: 4),
+          Text('Link your Suwayomi server to start using your sources and library.', style: TextStyle(color: _muted, fontSize: 11)),
+        ])),
+        TextButton(onPressed: () => setState(() => _destination = _Destination.settings), child: const Text('Set up')),
+      ],
+    ),
+  );
+
+  Widget _settings() => ListView(
+    padding: const EdgeInsets.all(22),
+    children: [
+      const Text('Preferences and connections', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 6),
+      const Text('Configure how Manga_kan connects to your reading library.', style: TextStyle(color: _muted, fontSize: 12)),
+      const SizedBox(height: 25),
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Suwayomi server', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 7),
+          const Text('Enter the address of your server. Use a reachable LAN or HTTPS address.', style: TextStyle(color: _muted, fontSize: 12)),
+          const SizedBox(height: 16),
+          TextField(controller: _serverController, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Server URL', hintText: 'http://192.168.1.10:4567')),
+          const SizedBox(height: 14),
+          Row(children: [
+            FilledButton.icon(
+              onPressed: _checking ? null : _connect,
+              icon: _checking ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link, size: 17),
+              label: Text(_checking ? 'Checking…' : 'Save and test'),
+            ),
+            const SizedBox(width: 10),
+            if (_connected) const Icon(Icons.check_circle, color: Color(0xFF63D6A1)),
+          ]),
+          if (_connectionMessage != null) ...[
+            const SizedBox(height: 12),
+            Text(_connectionMessage!, style: TextStyle(fontSize: 12, color: _connected ? const Color(0xFF63D6A1) : Colors.orangeAccent)),
+          ],
+        ]),
+      ),
+      const SizedBox(height: 16),
+      Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(18)),
+        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('About Manga_kan', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          SizedBox(height: 8),
+          Text('漫画館  ·  A home for every story.', style: TextStyle(color: _lavender)),
+          SizedBox(height: 5),
+          Text('Version 0.1.0 · Early development', style: TextStyle(color: _muted, fontSize: 11)),
+          SizedBox(height: 10),
+          Text('The product logo will be added when the final artwork is supplied.', style: TextStyle(color: _muted, fontSize: 11)),
+        ]),
+      ),
+    ],
+  );
+
+  Widget _emptyState(IconData icon, String title, String message) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(30),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 76, height: 76, decoration: BoxDecoration(color: _violet.withOpacity(.13), borderRadius: BorderRadius.circular(23)), child: Icon(icon, color: _lavender, size: 34)),
+          const SizedBox(height: 20),
+          Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Text(message, textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 12, height: 1.5)),
+          const SizedBox(height: 20),
+          OutlinedButton(onPressed: () => setState(() => _destination = _Destination.settings), child: const Text('Configure server')),
+        ]),
+      ),
+    ),
+  );
+}
+
+class _Feature {
+  const _Feature(this.icon, this.title, this.description);
+  final IconData icon;
+  final String title;
+  final String description;
+}
