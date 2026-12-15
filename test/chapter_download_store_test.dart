@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:manga_kan/data/chapter_download_store.dart';
 
 void main() {
@@ -40,4 +41,35 @@ void main() {
       expect(item.pages, hasLength(1));
     });
   });
+
+  group('ChapterDownloadStore recovery', () {
+    test('marks persisted in-progress downloads as retryable failures', () async {
+      SharedPreferences.setMockInitialValues({
+        ChapterDownloadStore.storageKey: '''
+          [
+            {
+              "serverUrl": "http://server:4567",
+              "chapterId": 42,
+              "chapterName": "Chapter 42",
+              "mangaTitle": "Moonlit Archive",
+              "pages": [],
+              "status": "downloading",
+              "updatedAt": "2026-12-15T12:00:00.000Z"
+            }
+          ]
+        ''',
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final store = ChapterDownloadStore(preferences);
+
+      final recovered = await store.recoverInterruptedDownloads();
+
+      expect(recovered, hasLength(1));
+      expect(recovered.single.status, 'failed');
+      expect(recovered.single.chapterId, 42);
+      expect(recovered.single.error, contains('interrupted'));
+      store.close();
+    });
+  });
+
 }
