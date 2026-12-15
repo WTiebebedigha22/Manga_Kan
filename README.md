@@ -36,3 +36,10 @@ Product name: **Manga_kan** · Japanese display name: **漫画館** · Tagline: 
 ## License and attribution
 
 This client is maintained separately from the Suwayomi server. Review and include the applicable license and third-party notices before public distribution. Compatibility with a backend does not transfer ownership of its code, sources, or content.
+
+
+## Offline chapter downloads
+
+Manga_kan can download a chapter's page images from a connected Suwayomi server into the app's documents directory. Download records and page paths are persisted locally, completed chapters appear in **Downloads**, and tapping a completed item opens the local pages without making a server request. Individual downloads can be removed to reclaim storage.
+
+The initial offline workflow is sequential and does not yet support cancellation, pause/resume, automatic retry, storage quotas or background downloading. A failed download is retained as a failed record with any successfully saved pages; remove it and start again from the chapter list.
