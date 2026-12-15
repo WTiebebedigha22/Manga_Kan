@@ -160,5 +160,18 @@ class SuwayomiApi {
     );
   }
 
+  Future<List<String>> fetchChapterPages(String baseUrl, int chapterId) async {
+    const query = r'''
+      mutation MangaKanChapterPages($chapterId: Int!) {
+        fetchChapterPages(input: { chapterId: $chapterId }) {
+          pages
+        }
+      }
+    ''';
+    final data = await _query(baseUrl, query, {'chapterId': chapterId});
+    final payload = data['fetchChapterPages'] as Map<String, dynamic>? ?? const {};
+    return (payload['pages'] as List<dynamic>? ?? const []).map((page) => page.toString()).toList();
+  }
+
   void close() => _client.close();
 }
