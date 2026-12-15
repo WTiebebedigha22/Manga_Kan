@@ -33,6 +33,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   int _currentPage = 0;
   bool _hasRestoredProgress = false;
   bool? _pageFlipEnabled;
+  bool? _twoPageSpreadEnabled;
 
   bool _isFoldableInnerScreen(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -45,6 +46,20 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   bool _usePageFlip(BuildContext context) =>
       _pageFlipEnabled ?? _isFoldableInnerScreen(context);
 
+  bool _useTwoPageSpread(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final canFitSpread = _isFoldableInnerScreen(context) && media.size.width >= 600;
+    return canFitSpread && (_twoPageSpreadEnabled ?? true);
+  }
+
+  Future<void> _toggleTwoPageSpread(BuildContext context) async {
+    final enabled = !_useTwoPageSpread(context);
+    _pageController?.dispose();
+    _pageController = null;
+    setState(() => _twoPageSpreadEnabled = enabled);
+    await widget.progressStore.setTwoPageSpreadEnabled(enabled);
+  }
+
   Future<void> _togglePageFlip(BuildContext context) async {
     final enabled = !_usePageFlip(context);
     setState(() => _pageFlipEnabled = enabled);
@@ -56,6 +71,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   void initState() {
     super.initState();
     _pageFlipEnabled = widget.progressStore.pageFlipEnabled;
+    _twoPageSpreadEnabled = widget.progressStore.twoPageSpreadEnabled;
     _readerData = _loadReaderData();
   }
 
@@ -133,6 +149,16 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         backgroundColor: const Color(0xFF191522),
         title: Text(widget.chapter.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (!_vertical && _isFoldableInnerScreen(context))
+            IconButton(
+              tooltip: _useTwoPageSpread(context)
+                  ? 'Switch to single-page reading'
+                  : 'Switch to two-page spread',
+              onPressed: () => _toggleTwoPageSpread(context),
+              icon: Icon(_useTwoPageSpread(context)
+                  ? Icons.menu_book_rounded
+                  : Icons.chrome_reader_mode_outlined),
+            ),
           if (!_vertical)
             IconButton(
               tooltip: _usePageFlip(context) ? 'Turn off book page animation' : 'Turn on book page animation',
@@ -169,22 +195,41 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
               itemBuilder: (context, index) => _pageImage(pages[index]),
             );
           }
+          final spread = _useTwoPageSpread(context);
+          final flip = _usePageFlip(context);
+          final itemCount = spread ? (pages.length + 1) ~/ 2 : pages.length;
+          final startingItem = spread ? initialPage ~/ 2 : initialPage;
           return Stack(
             children: [
               PageView.builder(
-                key: ValueKey('reader-${widget.chapter.id}-${_usePageFlip(context)}'),
-                controller: _pageController ??= PageController(initialPage: initialPage),
-                itemCount: pages.length,
+                key: ValueKey('reader-${widget.chapter.id}-${flip}-${spread}'),
+                controller: _pageController ??= PageController(initialPage: startingItem),
+                itemCount: itemCount,
                 onPageChanged: (index) {
-                  setState(() => _currentPage = index);
-                  _saveProgress(index, pages.length);
+                  final pageIndex = spread ? index * 2 : index;
+                  setState(() => _currentPage = pageIndex);
+                  _saveProgress(pageIndex, pages.length);
                 },
                 itemBuilder: (context, index) {
-                  if (!_usePageFlip(context)) return _pageImage(pages[index]);
+                  final firstPage = spread ? index * 2 : index;
+                  final pageContent = spread
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: _pageImage(pages[firstPage])),
+                            Expanded(
+                              child: firstPage + 1 < pages.length
+                                  ? _pageImage(pages[firstPage + 1])
+                                  : const SizedBox.shrink(),
+                            ),
+                          ],
+                        )
+                      : _pageImage(pages[firstPage]);
+                  if (!flip) return pageContent;
                   final controller = _pageController!;
                   return AnimatedBuilder(
                     animation: controller,
-                    child: _pageImage(pages[index]),
+                    child: pageContent,
                     builder: (context, child) {
                       final page = controller.hasClients && controller.page != null
                           ? controller.page!
@@ -237,7 +282,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                       child: Text(
-                        '${_currentPage + 1} / ${pages.length}${_hasRestoredProgress ? ' · Resumed' : ''}',
+                        '${_currentPage + 1}${spread && _currentPage + 1 < pages.length ? '–${(_currentPage + 2).clamp(1, pages.length)}' : ''} / ${pages.length}${_hasRestoredProgress ? ' · Resumed' : ''}',
                         style: const TextStyle(fontSize: 12),
                       ),
                     ),
