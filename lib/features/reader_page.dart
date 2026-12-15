@@ -198,7 +198,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           final spread = _useTwoPageSpread(context);
           final flip = _usePageFlip(context);
           final itemCount = spread ? (pages.length + 1) ~/ 2 : pages.length;
-          final startingItem = spread ? initialPage ~/ 2 : initialPage;
+          final startingItem = spread ? _currentPage ~/ 2 : _currentPage;
           return Stack(
             children: [
               PageView.builder(
@@ -233,7 +233,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                     builder: (context, child) {
                       final page = controller.hasClients && controller.page != null
                           ? controller.page!
-                          : initialPage.toDouble();
+                          : startingItem.toDouble();
                       final delta = (index - page).clamp(-1.0, 1.0);
                       final angle = delta * 1.57079632679;
                       final isTurning = delta.abs() < 1;
