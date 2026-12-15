@@ -86,7 +86,7 @@ class ReadingProgressStore {
         chapterId: chapterId,
         chapterName: chapterName,
         mangaTitle: mangaTitle,
-        pageIndex: pageIndex.clamp(0, pageCount > 0 ? pageCount - 1 : 0),
+        pageIndex: pageIndex.clamp(0, pageCount > 0 ? pageCount - 1 : 0).toInt(),
         pageCount: pageCount,
         updatedAt: DateTime.now(),
       ),
