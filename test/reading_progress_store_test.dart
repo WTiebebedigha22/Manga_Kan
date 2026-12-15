@@ -18,12 +18,15 @@ void main() {
     test('persists reader layout preferences', () async {
       expect(store.pageFlipEnabled, isNull);
       expect(store.twoPageSpreadEnabled, isNull);
+      expect(store.rightToLeftEnabled, isNull);
 
       await store.setPageFlipEnabled(false);
       await store.setTwoPageSpreadEnabled(true);
+      await store.setRightToLeftEnabled(true);
 
       expect(store.pageFlipEnabled, isFalse);
       expect(store.twoPageSpreadEnabled, isTrue);
+      expect(store.rightToLeftEnabled, isTrue);
     });
 
     test('persists and restores progress for a chapter', () async {
