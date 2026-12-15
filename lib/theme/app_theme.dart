@@ -34,6 +34,10 @@ class MangaKanThemeController extends ChangeNotifier {
 
   Future<void> setPalette(MangaKanPalette value) async {
     palette = value;
+    if (value == MangaKanPalette.crunchyroll && accentValue == 0) {
+      accentValue = 1;
+      await preferences.setInt('theme_accent', accentValue);
+    }
     await preferences.setString('theme_palette', value.name);
     notifyListeners();
   }
@@ -75,10 +79,7 @@ class MangaKanThemeController extends ChangeNotifier {
     };
     final foreground = light ? const Color(0xFF241F2B) : const Color(0xFFF7F3FC);
     final muted = light ? const Color(0xFF716979) : const Color(0xFFAAA1B9);
-    final selectedAccent = palette == MangaKanPalette.crunchyroll &&
-            accentValue == 0
-        ? const Color(0xFFFF7A18)
-        : accent;
+    final selectedAccent = accent;
     final scheme = ColorScheme.fromSeed(
       seedColor: selectedAccent,
       brightness: brightness,
