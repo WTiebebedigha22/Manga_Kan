@@ -166,6 +166,26 @@ class ChapterDownloadStore {
     }
   }
 
+  Future<List<DownloadedChapter>> recoverInterruptedDownloads() async {
+    final recovered = <DownloadedChapter>[];
+    for (final item in loadAll()) {
+      if (item.status != 'downloading') continue;
+      final failed = DownloadedChapter(
+        serverUrl: item.serverUrl,
+        chapterId: item.chapterId,
+        chapterName: item.chapterName,
+        mangaTitle: item.mangaTitle,
+        pages: item.pages.where((path) => File(path).existsSync()).toList(),
+        status: 'failed',
+        updatedAt: DateTime.now(),
+        error: 'Download interrupted when Manga_kan was closed. Retry to download this chapter again.',
+      );
+      await _upsert(failed);
+      recovered.add(failed);
+    }
+    return loadAll();
+  }
+
   Future<void> _upsert(DownloadedChapter record) async {
     final key = _key(record.serverUrl, record.chapterId);
     final items = loadAll().where((e) => _key(e.serverUrl, e.chapterId) != key).toList();
