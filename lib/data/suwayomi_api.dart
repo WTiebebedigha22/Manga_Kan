@@ -76,7 +76,7 @@ class SuwayomiApi {
   Future<List<SourceManga>> fetchPopularManga(String baseUrl, int sourceId) async {
     final query = '''
       mutation MangaKanPopular {
-        fetchSourceManga(input: { source: $sourceId, type: POPULAR, page: 1 }) {
+        fetchSourceManga(input: { source: "$sourceId", type: POPULAR, page: 1 }) {
           mangas { id title author }
           hasNextPage
         }
