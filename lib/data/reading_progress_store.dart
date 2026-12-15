@@ -48,6 +48,11 @@ class ReadingProgressStore {
   static const storageKey = 'manga_kan_reading_progress_v1';
   final SharedPreferences _preferences;
 
+  bool? get pageFlipEnabled => _preferences.getBool('manga_kan_page_flip_enabled');
+
+  Future<void> setPageFlipEnabled(bool enabled) =>
+      _preferences.setBool('manga_kan_page_flip_enabled', enabled);
+
   List<ReadingProgress> loadAll() {
     final raw = _preferences.getString(storageKey);
     if (raw == null || raw.isEmpty) return const [];
