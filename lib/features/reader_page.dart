@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/reading_progress_store.dart';
 import '../data/suwayomi_api.dart';
+import '../widgets/liquid_glass.dart';
 
 class MangaReaderPage extends StatefulWidget {
   const MangaReaderPage({
@@ -156,9 +157,16 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF100D18),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF191522),
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        flexibleSpace: const LiquidGlass(
+          radius: 0,
+          blur: 22,
+          opacity: .82,
+          borderOpacity: .10,
+          child: SizedBox.expand(),
+        ),
         title: Text(widget.chapter.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           if (!_vertical)
