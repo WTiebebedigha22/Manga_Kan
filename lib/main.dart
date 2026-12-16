@@ -406,11 +406,9 @@ class _MangaKanShellState extends State<MangaKanShell> {
                   physics: const NeverScrollableScrollPhysics(),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, crossAxisSpacing: 12, mainAxisSpacing: 12, mainAxisExtent: 132),
                   itemCount: cards.length,
-                  itemBuilder: (context, index) => LiquidGlass(
-                    radius: 17,
-                    blur: 12,
-                    opacity: .58,
+                  itemBuilder: (context, index) => Container(
                     padding: const EdgeInsets.all(17),
+                    decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(17), border: Border.all(color: Colors.white.withOpacity(.05))),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Icon(cards[index].icon, color: _lavender, size: 22),
                       const SizedBox(height: 12),
@@ -722,10 +720,9 @@ class _MangaKanShellState extends State<MangaKanShell> {
                 separatorBuilder: (_, __) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final source = _sources[index];
-                  return LiquidGlass(
-                    radius: 15,
-                    blur: 11,
-                    opacity: .62,
+                  return Material(
+                    color: _surface,
+                    borderRadius: BorderRadius.circular(15),
                     child: ListTile(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
                       leading: CircleAvatar(backgroundColor: _violet.withOpacity(.18), child: Text(source.lang.toUpperCase(), style: const TextStyle(fontSize: 10, color: _lavender))),
