@@ -740,218 +740,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
   }
 
 
-  String _downloadKey(String server, int chapterId) => '${server.trim().replaceAll(RegExp(r'/+
-    final saved = SavedManga.fromManga(manga, _serverController.text.trim());
-    final updated = await _libraryStore.save(saved);
-    if (!mounted) return;
-    setState(() => _library = updated);
-  }
-
-  Future<void> _removeFromLibrary(SavedManga manga) async {
-    final updated = await _libraryStore.remove(manga);
-    if (!mounted) return;
-    setState(() => _library = updated);
-  }
-
-  bool _isSaved(SourceManga manga) => _library.any(
-    (item) => item.id == manga.id && item.serverUrl == _serverController.text.trim(),
-  );
-
-  Widget _libraryView() {
-    if (_library.isEmpty) {
-      return _emptyState(
-        Icons.collections_bookmark_outlined,
-        'Your library starts here',
-        'Save titles from your connected sources and they will appear here, even after you restart Manga_kan.',
-      );
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
-      itemCount: _library.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final item = _library[index];
-        return Material(
-          color: _surface,
-          borderRadius: BorderRadius.circular(14),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-            leading: item.thumbnailUrl == null
-              ? const CircleAvatar(backgroundColor: _surfaceAlt, child: Icon(Icons.menu_book_outlined, color: _lavender))
-              : ClipRRect(
-                  borderRadius: BorderRadius.circular(7),
-                  child: Image.network(
-                    item.thumbnailUrl!.startsWith('http')
-                      ? item.thumbnailUrl!
-                      : '${item.serverUrl}${item.thumbnailUrl!.startsWith('/') ? '' : '/'}${item.thumbnailUrl}',
-                    width: 44,
-                    height: 58,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const Icon(Icons.menu_book_outlined, color: _lavender),
-                  ),
-                ),
-            title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(item.author ?? 'Saved manga', style: const TextStyle(color: _muted, fontSize: 11)),
-            trailing: IconButton(
-              tooltip: 'Remove from library',
-              onPressed: () => _removeFromLibrary(item),
-              icon: const Icon(Icons.bookmark_remove_outlined, color: _lavender),
-            ),
-            onTap: () {
-              _serverController.text = item.serverUrl;
-              _openMangaDetails(item.toSourceManga());
-            },
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _themeChoice(MangaKanPalette palette, String label, Color swatch) {
-    final selected = themeController.palette == palette;
-    return ChoiceChip(
-      avatar: CircleAvatar(radius: 7, backgroundColor: swatch),
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => themeController.setPalette(palette),
-    );
-  }
-
-  Widget _settings() => ListView(
-    padding: const EdgeInsets.all(22),
-    children: [
-      const Text('Preferences and connections', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 6),
-      const Text('Configure how Manga_kan connects to your reading library.', style: TextStyle(color: _muted, fontSize: 12)),
-      const SizedBox(height: 25),
-      LiquidGlass(
-        padding: const EdgeInsets.all(20),
-        radius: 22,
-        blur: 20,
-        opacity: .72,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Appearance', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 5),
-          const Text('Choose the atmosphere and accent colour for your reading space.', style: TextStyle(color: _muted, fontSize: 12)),
-          const SizedBox(height: 18),
-          const Text('Theme collections', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-          const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            _themeChoice(MangaKanPalette.midnight, 'Midnight', const Color(0xFF9B75E8)),
-            _themeChoice(MangaKanPalette.lunora, 'Lunora Bloom', const Color(0xFFE78DB8)),
-            _themeChoice(MangaKanPalette.crunchyroll, 'Anime Ember', const Color(0xFFFF7A18)),
-            _themeChoice(MangaKanPalette.amoled, 'AMOLED', const Color(0xFF8B9BFF)),
-          ]),
-          const SizedBox(height: 20),
-          const Text('Appearance mode', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-          const SizedBox(height: 9),
-          SegmentedButton<Brightness>(
-            segments: const [
-              ButtonSegment(value: Brightness.dark, icon: Icon(Icons.dark_mode_outlined), label: Text('Dark')),
-              ButtonSegment(value: Brightness.light, icon: Icon(Icons.light_mode_outlined), label: Text('Light')),
-            ],
-            selected: {themeController.brightness},
-            onSelectionChanged: (values) => themeController.setBrightness(values.first),
-          ),
-          const SizedBox(height: 20),
-          const Text('Accent colour', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-          const SizedBox(height: 11),
-          Wrap(spacing: 12, runSpacing: 10, children: List.generate(
-            MangaKanThemeController.accents.length,
-            (index) {
-              final color = MangaKanThemeController.accents[index];
-              final selected = themeController.accentValue == index;
-              return InkWell(
-                onTap: () => themeController.setAccent(index),
-                borderRadius: BorderRadius.circular(30),
-                child: Container(
-                  width: 34, height: 34,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: selected ? Theme.of(context).colorScheme.onSurface : Colors.transparent,
-                      width: 3,
-                    ),
-                  ),
-                  child: selected ? const Icon(Icons.check, size: 17, color: Colors.white) : null,
-                ),
-              );
-            },
-          )),
-          const SizedBox(height: 12),
-          Text('Your theme and colour choices are saved on this device.', style: TextStyle(color: _muted, fontSize: 11)),
-        ]),
-      ),
-      const SizedBox(height: 16),
-      Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(18)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Suwayomi server', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 7),
-          const Text('Enter the address of your server. Use a reachable LAN or HTTPS address.', style: TextStyle(color: _muted, fontSize: 12)),
-          const SizedBox(height: 16),
-          TextField(controller: _serverController, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Server URL', hintText: 'http://192.168.1.10:4567')),
-          const SizedBox(height: 14),
-          Row(children: [
-            FilledButton.icon(
-              onPressed: _checking ? null : _connect,
-              icon: _checking ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link, size: 17),
-              label: Text(_checking ? 'Checking…' : 'Save and test'),
-            ),
-            const SizedBox(width: 10),
-            if (_connected) const Icon(Icons.check_circle, color: Color(0xFF63D6A1)),
-          ]),
-          if (_connectionMessage != null) ...[
-            const SizedBox(height: 12),
-            Text(_connectionMessage!, style: TextStyle(fontSize: 12, color: _connected ? const Color(0xFF63D6A1) : Colors.orangeAccent)),
-          ],
-        ]),
-      ),
-      const SizedBox(height: 16),
-      Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(18)),
-        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('About Manga_kan', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-          SizedBox(height: 8),
-          Text('漫画館  ·  A home for every story.', style: TextStyle(color: _lavender)),
-          SizedBox(height: 5),
-          Text('Version 0.1.0 · Early development', style: TextStyle(color: _muted, fontSize: 11)),
-          SizedBox(height: 10),
-          Text('The product logo will be added when the final artwork is supplied.', style: TextStyle(color: _muted, fontSize: 11)),
-        ]),
-      ),
-    ],
-  );
-
-  Widget _emptyState(IconData icon, String title, String message) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(30),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(width: 76, height: 76, decoration: BoxDecoration(color: _violet.withOpacity(.13), borderRadius: BorderRadius.circular(23)), child: Icon(icon, color: _lavender, size: 34)),
-          const SizedBox(height: 20),
-          Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Text(message, textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 12, height: 1.5)),
-          const SizedBox(height: 20),
-          OutlinedButton(onPressed: () => setState(() => _destination = _Destination.settings), child: const Text('Configure server')),
-        ]),
-      ),
-    ),
-  );
-}
-
-class _Feature {
-  const _Feature(this.icon, this.title, this.description);
-  final IconData icon;
-  final String title;
-  final String description;
-}
-), '')}|$chapterId';
+  String _downloadKey(String server, int chapterId) => '${server.trim().replaceAll(RegExp(r'/+$'), '')}|$chapterId';
 
   Future<void> _downloadChapter(String mangaTitle, MangaChapter chapter) async {
     final server = _serverController.text.trim();
@@ -1174,6 +963,16 @@ class _Feature {
     );
   }
 
+  Widget _themeChoice(MangaKanPalette palette, String label, Color swatch) {
+    final selected = themeController.palette == palette;
+    return ChoiceChip(
+      avatar: CircleAvatar(radius: 7, backgroundColor: swatch),
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => themeController.setPalette(palette),
+    );
+  }
+
   Widget _settings() => ListView(
     padding: const EdgeInsets.all(22),
     children: [
@@ -1181,6 +980,66 @@ class _Feature {
       const SizedBox(height: 6),
       const Text('Configure how Manga_kan connects to your reading library.', style: TextStyle(color: _muted, fontSize: 12)),
       const SizedBox(height: 25),
+      LiquidGlass(
+        padding: const EdgeInsets.all(20),
+        radius: 22,
+        blur: 20,
+        opacity: .72,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Appearance', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 5),
+          const Text('Choose the atmosphere and accent colour for your reading space.', style: TextStyle(color: _muted, fontSize: 12)),
+          const SizedBox(height: 18),
+          const Text('Theme collections', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _themeChoice(MangaKanPalette.midnight, 'Midnight', const Color(0xFF9B75E8)),
+            _themeChoice(MangaKanPalette.lunora, 'Lunora Bloom', const Color(0xFFE78DB8)),
+            _themeChoice(MangaKanPalette.crunchyroll, 'Anime Ember', const Color(0xFFFF7A18)),
+            _themeChoice(MangaKanPalette.amoled, 'AMOLED', const Color(0xFF8B9BFF)),
+          ]),
+          const SizedBox(height: 20),
+          const Text('Appearance mode', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+          const SizedBox(height: 9),
+          SegmentedButton<Brightness>(
+            segments: const [
+              ButtonSegment(value: Brightness.dark, icon: Icon(Icons.dark_mode_outlined), label: Text('Dark')),
+              ButtonSegment(value: Brightness.light, icon: Icon(Icons.light_mode_outlined), label: Text('Light')),
+            ],
+            selected: {themeController.brightness},
+            onSelectionChanged: (values) => themeController.setBrightness(values.first),
+          ),
+          const SizedBox(height: 20),
+          const Text('Accent colour', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+          const SizedBox(height: 11),
+          Wrap(spacing: 12, runSpacing: 10, children: List.generate(
+            MangaKanThemeController.accents.length,
+            (index) {
+              final color = MangaKanThemeController.accents[index];
+              final selected = themeController.accentValue == index;
+              return InkWell(
+                onTap: () => themeController.setAccent(index),
+                borderRadius: BorderRadius.circular(30),
+                child: Container(
+                  width: 34, height: 34,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: selected ? Theme.of(context).colorScheme.onSurface : Colors.transparent,
+                      width: 3,
+                    ),
+                  ),
+                  child: selected ? const Icon(Icons.check, size: 17, color: Colors.white) : null,
+                ),
+              );
+            },
+          )),
+          const SizedBox(height: 12),
+          Text('Your theme and colour choices are saved on this device.', style: TextStyle(color: _muted, fontSize: 11)),
+        ]),
+      ),
+      const SizedBox(height: 16),
       Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(18)),
