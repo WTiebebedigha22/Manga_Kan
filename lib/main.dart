@@ -7,6 +7,7 @@ import 'data/reading_progress_store.dart';
 import 'data/chapter_download_store.dart';
 import 'theme/app_theme.dart';
 import 'features/reader_page.dart';
+import 'widgets/liquid_glass.dart';
 
 const _ink = Color(0xFF100D18);
 const _surface = Color(0xFF191522);
@@ -193,26 +194,30 @@ class _MangaKanShellState extends State<MangaKanShell> {
   }
 
   Widget _desktopNavigation() {
-    return Container(
-      width: 248,
-      padding: const EdgeInsets.fromLTRB(18, 24, 12, 18),
-      decoration: BoxDecoration(
-        color: _surface.withOpacity(.72),
-        border: Border(right: BorderSide(color: Colors.white.withOpacity(.06))),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _brand(),
-          const SizedBox(height: 38),
-          const Padding(
-            padding: EdgeInsets.only(left: 12, bottom: 12),
-            child: Text('YOUR SPACE', style: TextStyle(color: _muted, fontSize: 10, letterSpacing: 1.8, fontWeight: FontWeight.w700)),
+    return LiquidGlass(
+      radius: 0,
+      blur: 22,
+      opacity: .72,
+      borderOpacity: .08,
+      child: SizedBox(
+        width: 248,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 24, 12, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _brand(),
+              const SizedBox(height: 38),
+              const Padding(
+                padding: EdgeInsets.only(left: 12, bottom: 12),
+                child: Text('YOUR SPACE', style: TextStyle(color: _muted, fontSize: 10, letterSpacing: 1.8, fontWeight: FontWeight.w700)),
+              ),
+              ..._navItems(compact: false),
+              const Spacer(),
+              _serverStatus(),
+            ],
           ),
-          ..._navItems(compact: false),
-          const Spacer(),
-          _serverStatus(),
-        ],
+        ),
       ),
     );
   }
@@ -282,25 +287,38 @@ class _MangaKanShellState extends State<MangaKanShell> {
       (_Destination.downloads, Icons.download_for_offline_outlined, 'Downloads'),
       (_Destination.settings, Icons.settings_outlined, 'Settings'),
     ];
-    return NavigationBar(
-      backgroundColor: _surface,
-      selectedIndex: _destination.index,
-      onDestinationSelected: (index) => setState(() => _destination = _Destination.values[index]),
-      destinations: items.map((item) => NavigationDestination(icon: Icon(item.$2), label: item.$3)).toList(),
+    return LiquidGlass(
+      radius: 0,
+      blur: 24,
+      opacity: .82,
+      borderOpacity: .10,
+      child: NavigationBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        selectedIndex: _destination.index,
+        onDestinationSelected: (index) => setState(() => _destination = _Destination.values[index]),
+        destinations: items.map((item) => NavigationDestination(icon: Icon(item.$2), label: item.$3)).toList(),
+      ),
     );
   }
 
   Widget _topBar(bool desktop) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(desktop ? 30 : 20, 22, desktop ? 34 : 20, 14),
-      child: Row(
-        children: [
-          if (!desktop) ...[_brand(), const Spacer()],
-          if (desktop) Text(_title, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
-          if (!desktop) IconButton(onPressed: () => setState(() => _destination = _Destination.settings), icon: const Icon(Icons.tune_rounded)),
-          if (desktop) const Spacer(),
-          if (desktop) _serverStatus(),
-        ],
+      padding: EdgeInsets.fromLTRB(desktop ? 30 : 20, 12, desktop ? 34 : 20, 12),
+      child: LiquidGlass(
+        radius: 18,
+        blur: 16,
+        opacity: .62,
+        padding: EdgeInsets.symmetric(horizontal: desktop ? 18 : 13, vertical: 9),
+        child: Row(
+          children: [
+            if (!desktop) ...[_brand(), const Spacer()],
+            if (desktop) Text(_title, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+            if (!desktop) IconButton(onPressed: () => setState(() => _destination = _Destination.settings), icon: const Icon(Icons.tune_rounded)),
+            if (desktop) const Spacer(),
+            if (desktop) _serverStatus(),
+          ],
+        ),
       ),
     );
   }
@@ -806,9 +824,11 @@ class _MangaKanShellState extends State<MangaKanShell> {
       const SizedBox(height: 6),
       const Text('Configure how Manga_kan connects to your reading library.', style: TextStyle(color: _muted, fontSize: 12)),
       const SizedBox(height: 25),
-      Container(
+      LiquidGlass(
         padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(18)),
+        radius: 22,
+        blur: 20,
+        opacity: .72,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Appearance', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           const SizedBox(height: 5),
