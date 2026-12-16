@@ -63,6 +63,7 @@ class MangaKanShell extends StatefulWidget {
 }
 
 class _MangaKanShellState extends State<MangaKanShell> {
+  MangaKanThemeController get themeController => widget.themeController;
   _Destination _destination = _Destination.discover;
   late final TextEditingController _serverController;
   bool _connected = false;
