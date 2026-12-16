@@ -313,17 +313,15 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                 left: 0,
                 right: 0,
                 child: Center(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: const Color(0xDD191522),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                      child: Text(
-                        '${_currentPage + 1}${spread && _currentPage + 1 < pages.length ? '–${(_currentPage + 2).clamp(1, pages.length)}' : ''} / ${pages.length}${_hasRestoredProgress ? ' · Resumed' : ''}',
-                        style: const TextStyle(fontSize: 12),
-                      ),
+                  child: LiquidGlass(
+                    radius: 22,
+                    blur: 18,
+                    opacity: .84,
+                    borderOpacity: .14,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    child: Text(
+                      '${_currentPage + 1}${spread && _currentPage + 1 < pages.length ? '–${(_currentPage + 2).clamp(1, pages.length)}' : ''} / ${pages.length}${_hasRestoredProgress ? ' · Resumed' : ''}',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ),
