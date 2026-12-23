@@ -2,6 +2,7 @@ import 'dart:ui' show DisplayFeatureType;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../data/reading_progress_store.dart';
 import '../data/suwayomi_api.dart';
@@ -79,7 +80,25 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     await widget.progressStore.setPageFlipEnabled(enabled);
   }
   PageController? _pageController;
+  final ItemScrollController _verticalScrollController = ItemScrollController();
+  final ItemPositionsListener _verticalPositionsListener = ItemPositionsListener.create();
   Future<void> _pendingProgressSave = Future<void>.value();
+
+  void _onVerticalPositionsChanged() {
+    if (!_vertical) return;
+    final visible = _verticalPositionsListener.itemPositions.value
+        .where((position) => position.itemTrailingEdge > 0)
+        .toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    if (visible.isEmpty) return;
+    final pageIndex = visible.first.index;
+    if (pageIndex == _currentPage) return;
+    _currentPage = pageIndex;
+    if (mounted) setState(() {});
+    _saveProgress(pageIndex, _readerPageCount);
+  }
+
+  int _readerPageCount = 0;
 
   @override
   void initState() {
@@ -87,6 +106,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     _pageFlipEnabled = widget.progressStore.pageFlipEnabled;
     _twoPageSpreadEnabled = widget.progressStore.twoPageSpreadEnabled;
     _rightToLeftEnabled = widget.progressStore.rightToLeftEnabled;
+    _verticalPositionsListener.itemPositions.addListener(_onVerticalPositionsChanged);
     _readerData = _loadReaderData();
   }
 
@@ -97,6 +117,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         : null;
     final restored = saved == null ? 0 : saved.pageIndex;
     _currentPage = pages.isEmpty ? 0 : restored.clamp(0, pages.length - 1).toInt();
+    _readerPageCount = pages.length;
     _hasRestoredProgress = saved != null && _currentPage > 0;
     return (pages, _currentPage);
   }
@@ -157,6 +178,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   @override
   void dispose() {
+    _verticalPositionsListener.itemPositions.removeListener(_onVerticalPositionsChanged);
     _pageController?.dispose();
     super.dispose();
   }
@@ -224,7 +246,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
             return const Center(child: Text('No pages were returned for this chapter.'));
           }
           if (_vertical) {
-            return ListView.builder(
+            return ScrollablePositionedList.builder(
+              initialScrollIndex: _currentPage,
+              itemScrollController: _verticalScrollController,
+              itemPositionsListener: _verticalPositionsListener,
               itemCount: pages.length,
               itemBuilder: (context, index) => _pageImage(pages[index]),
             );
