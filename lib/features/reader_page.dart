@@ -79,6 +79,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     await widget.progressStore.setPageFlipEnabled(enabled);
   }
   PageController? _pageController;
+  Future<void> _pendingProgressSave = Future<void>.value();
 
   @override
   void initState() {
@@ -108,14 +109,19 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   Future<void> _saveProgress(int index, int count) async {
     if (widget.offlinePages != null) return;
-    await widget.progressStore.save(
-      serverUrl: widget.serverUrl,
-      chapterId: widget.chapter.id,
-      chapterName: widget.chapter.name,
-      mangaTitle: widget.mangaTitle,
-      pageIndex: index,
-      pageCount: count,
-    );
+    // Serialize writes so rapid page turns cannot let an older save overwrite
+    // a newer reading position.
+    _pendingProgressSave = _pendingProgressSave
+        .catchError((_) {})
+        .then((_) => widget.progressStore.save(
+              serverUrl: widget.serverUrl,
+              chapterId: widget.chapter.id,
+              chapterName: widget.chapter.name,
+              mangaTitle: widget.mangaTitle,
+              pageIndex: index,
+              pageCount: count,
+            ));
+    await _pendingProgressSave;
   }
 
   Widget _pageImage(String path) => InteractiveViewer(
