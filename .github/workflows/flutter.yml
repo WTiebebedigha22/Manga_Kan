@@ -21,6 +21,9 @@ jobs:
         with:
           channel: stable
           cache: true
+      # Generate the missing Flutter platform scaffolding before dependency resolution.
+      # This does not build or package an APK/AAB.
+      - run: flutter create --platforms=android,ios,web,linux,windows,macos --project-name=manga_kan --org=app.mangakan .
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
