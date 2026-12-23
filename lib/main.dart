@@ -9,7 +9,6 @@ import 'theme/app_theme.dart';
 import 'features/reader_page.dart';
 import 'widgets/liquid_glass.dart';
 
-const _ink = Color(0xFF100D18);
 const _surface = Color(0xFF191522);
 const _surfaceAlt = Color(0xFF211B2D);
 const _violet = Color(0xFF9B75E8);
