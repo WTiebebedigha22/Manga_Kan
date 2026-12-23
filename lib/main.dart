@@ -455,20 +455,24 @@ class _MangaKanShellState extends State<MangaKanShell> {
 
   Future<void> _loadPopular(MangaSource source) async {
     try {
-      final titles = await _api.fetchPopularManga(_serverController.text.trim(), source.id);
+      final result = await _api.fetchPopularMangaPage(_serverController.text.trim(), source.id);
       if (!mounted) return;
-      _sourceTitles[source.id] = titles;
-      _openSourceBrowser(source, titles);
+      _sourceTitles[source.id] = result.mangas;
+      _openSourceBrowser(source, result.mangas, hasNextPage: result.hasNextPage);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load titles: $error')));
     }
   }
 
-  void _openSourceBrowser(MangaSource source, List<SourceManga> initialTitles) {
+  void _openSourceBrowser(MangaSource source, List<SourceManga> initialTitles, {bool hasNextPage = false}) {
     final searchController = TextEditingController();
     var titles = initialTitles;
     var searching = false;
+    var loadingMore = false;
+    var hasMore = hasNextPage;
+    var page = 1;
+    String? activeSearch;
     String? searchError;
     showModalBottomSheet<void>(
       context: context,
@@ -506,8 +510,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
                           if (term.isEmpty) return;
                           setSheetState(() { searching = true; searchError = null; });
                           try {
-                            final results = await _api.searchSourceManga(_serverController.text.trim(), source.id, term);
-                            setSheetState(() { titles = results; });
+                            final results = await _api.searchSourceMangaPage(_serverController.text.trim(), source.id, term);
+                            setSheetState(() { titles = results.mangas; hasMore = results.hasNextPage; page = 1; activeSearch = term; });
                           } catch (error) {
                             setSheetState(() { searchError = error.toString(); });
                           } finally {
@@ -522,8 +526,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
                       if (term.isEmpty) return;
                       setSheetState(() { searching = true; searchError = null; });
                       try {
-                        final results = await _api.searchSourceManga(_serverController.text.trim(), source.id, term);
-                        setSheetState(() { titles = results; });
+                        final results = await _api.searchSourceMangaPage(_serverController.text.trim(), source.id, term);
+                        setSheetState(() { titles = results.mangas; hasMore = results.hasNextPage; page = 1; activeSearch = term; });
                       } catch (error) {
                         setSheetState(() { searchError = error.toString(); });
                       } finally {
@@ -559,6 +563,37 @@ class _MangaKanShellState extends State<MangaKanShell> {
                         },
                       ),
                 ),
+                if (hasMore)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: loadingMore || searching ? null : () async {
+                          setSheetState(() { loadingMore = true; searchError = null; });
+                          try {
+                            final nextPage = page + 1;
+                            final result = activeSearch == null
+                                ? await _api.fetchPopularMangaPage(_serverController.text.trim(), source.id, page: nextPage)
+                                : await _api.searchSourceMangaPage(_serverController.text.trim(), source.id, activeSearch!, page: nextPage);
+                            setSheetState(() {
+                              titles = [...titles, ...result.mangas];
+                              page = nextPage;
+                              hasMore = result.hasNextPage;
+                            });
+                          } catch (error) {
+                            setSheetState(() { searchError = error.toString(); });
+                          } finally {
+                            setSheetState(() { loadingMore = false; });
+                          }
+                        },
+                        icon: loadingMore
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.expand_more_rounded),
+                        label: Text(loadingMore ? 'Loading…' : 'Load more titles'),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
