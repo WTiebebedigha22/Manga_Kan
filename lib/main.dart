@@ -123,27 +123,18 @@ class _MangaKanShellState extends State<MangaKanShell> {
       _connectionMessage = null;
     });
     try {
-      final response = await http
-          .get(Uri.parse('$normalized/api/v1/settings'))
-          .timeout(const Duration(seconds: 12));
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        await widget.preferences.setString('server_url', normalized);
-        if (!mounted) return;
-        setState(() {
-          _connected = true;
-          _connectionMessage = 'Server reachable. Manga_kan is connected.';
-        });
-        await _loadSources();
-        if (!mounted) return;
-        setState(() {
-          _connectionMessage = 'Server reachable. Manga_kan is connected.';
-        });
-      } else {
-        setState(() {
-          _connected = false;
-          _connectionMessage = 'Server responded with HTTP ${response.statusCode}. Check the address and server access settings.';
-        });
-      }
+      await _api.checkConnection(normalized);
+      await widget.preferences.setString('server_url', normalized);
+      if (!mounted) return;
+      setState(() {
+        _connected = true;
+        _connectionMessage = 'GraphQL server reachable. Manga_kan is connected.';
+      });
+      await _loadSources();
+      if (!mounted) return;
+      setState(() {
+        _connectionMessage = 'GraphQL server reachable. Manga_kan is connected.';
+      });
     } catch (_) {
       setState(() {
         _connected = false;
