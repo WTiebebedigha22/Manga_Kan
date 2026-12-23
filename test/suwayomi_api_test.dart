@@ -7,6 +7,18 @@ import 'package:manga_kan/data/suwayomi_api.dart';
 
 void main() {
   group('SuwayomiApi', () {
+    test('checks server connectivity through the GraphQL endpoint', () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, '/api/graphql');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['query'], contains('__typename'));
+        return http.Response(jsonEncode({'data': {'__typename': 'Query'}}), 200);
+      });
+      final api = SuwayomiApi(client: client);
+      await expectLater(api.checkConnection('http://localhost:4567'), completes);
+      api.close();
+    });
+
     test('loads typed source records from GraphQL', () async {
       final client = MockClient((request) async {
         expect(request.url.path, '/api/graphql');
