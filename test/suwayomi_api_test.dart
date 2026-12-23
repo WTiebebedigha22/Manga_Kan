@@ -69,6 +69,31 @@ void main() {
       api.close();
     });
 
+    test('returns source catalogue pagination metadata and requests requested page', () async {
+      final api = SuwayomiApi(client: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['variables']['page'], 3);
+        expect(body['variables']['source'], '42');
+        return http.Response(jsonEncode({'data': {'fetchSourceManga': {
+          'mangas': [{'id': 9, 'title': 'Page Three'}],
+          'hasNextPage': true
+        }}}), 200);
+      }));
+      final result = await api.fetchPopularMangaPage('http://localhost:4567', 42, page: 3);
+      expect(result.mangas.single.title, 'Page Three');
+      expect(result.hasNextPage, isTrue);
+      api.close();
+    });
+
+    test('rejects invalid source catalogue page numbers', () async {
+      final api = SuwayomiApi(client: MockClient((_) async {
+        fail('No request should be sent for an invalid page.');
+      }));
+      expect(() => api.fetchPopularMangaPage('http://localhost:4567', 42, page: 0),
+          throwsArgumentError);
+      api.close();
+    });
+
     test('fetches manga details and chapters together', () async {
       final api = SuwayomiApi(client: MockClient((request) async {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
