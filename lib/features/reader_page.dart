@@ -214,7 +214,6 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
             ));
           }
           final pages = snapshot.data!.$1;
-          final initialPage = snapshot.data!.$2;
           if (pages.isEmpty) {
             return const Center(child: Text('No pages were returned for this chapter.'));
           }
