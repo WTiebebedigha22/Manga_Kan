@@ -3,79 +3,57 @@ name: Manga_kan Flutter CI
 on:
   push:
     branches: [main, master]
-    paths: ['lib/**', 'test/**', 'pubspec.yaml', 'analysis_options.yaml', '.github/workflows/flutter.yml']
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'analysis_options.yaml'
+      - '.github/workflows/flutter.yml'
   pull_request:
-    paths: ['lib/**', 'test/**', 'pubspec.yaml', 'analysis_options.yaml', '.github/workflows/flutter.yml']
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'analysis_options.yaml'
+      - '.github/workflows/flutter.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: manga-kan-flutter-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  analyze-and-test:
+  validate:
+    # Keep validation on one hosted runner while diagnosing runner provisioning.
+    # Platform scaffolding is generated for all targets, but no APK/AAB is built.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      # Generate the missing Flutter platform scaffolding before dependency resolution.
-      # This does not build or package an APK/AAB.
-      - run: flutter create --platforms=android,ios,web,linux,windows,macos --project-name=manga_kan --org=app.mangakan .
-      - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos
-      - run: flutter test
+      - name: Checkout
+        uses: actions/checkout@v4
 
-  linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
-      - run: flutter create --platforms=linux --project-name=manga_kan --org=app.mangakan .
-      - run: flutter pub get
-      - run: flutter build linux --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: manga-kan-linux
-          path: build/linux/x64/release/bundle/
 
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - run: flutter create --platforms=windows --project-name=manga_kan --org=app.mangakan .
-      - run: flutter pub get
-      - run: flutter build windows --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: manga-kan-windows
-          path: build/windows/x64/runner/Release/
+      - name: Show Flutter and Dart versions
+        run: flutter --version
 
-  apple:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - run: flutter create --platforms=macos,ios --project-name=manga_kan --org=app.mangakan .
-      - run: flutter pub get
-      - run: flutter build macos --release
-      - run: flutter build ios --release --no-codesign
-      - uses: actions/upload-artifact@v4
-        with:
-          name: manga-kan-apple-builds
-          path: |
-            build/macos/Build/Products/Release/
-            build/ios/iphoneos/
+      - name: Generate platform scaffolding
+        run: flutter create --platforms=android,ios,web,linux,windows,macos --project-name=manga_kan --org=app.mangakan .
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run tests
+        run: flutter test
