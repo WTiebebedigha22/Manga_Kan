@@ -67,6 +67,12 @@ class MangaChapter {
   );
 }
 
+class SourceMangaPage {
+  const SourceMangaPage({required this.mangas, required this.hasNextPage});
+  final List<SourceManga> mangas;
+  final bool hasNextPage;
+}
+
 class MangaDetails {
   const MangaDetails({required this.manga, required this.chapters});
   final SourceManga manga;
@@ -118,13 +124,20 @@ class SuwayomiApi {
     return nodes.map((item) => MangaSource.fromJson(item as Map<String, dynamic>)).toList();
   }
 
-  Future<List<SourceManga>> fetchPopularManga(String baseUrl, int sourceId) =>
-      _fetchSourceManga(baseUrl, sourceId, 'POPULAR');
+  Future<List<SourceManga>> fetchPopularManga(String baseUrl, int sourceId) async =>
+      (await fetchPopularMangaPage(baseUrl, sourceId)).mangas;
 
-  Future<List<SourceManga>> searchSourceManga(String baseUrl, int sourceId, String search) =>
-      _fetchSourceManga(baseUrl, sourceId, 'SEARCH', search: search);
+  Future<List<SourceManga>> searchSourceManga(String baseUrl, int sourceId, String search) async =>
+      (await searchSourceMangaPage(baseUrl, sourceId, search)).mangas;
 
-  Future<List<SourceManga>> _fetchSourceManga(String baseUrl, int sourceId, String type, {String? search}) async {
+  Future<SourceMangaPage> fetchPopularMangaPage(String baseUrl, int sourceId, {int page = 1}) =>
+      _fetchSourceMangaPage(baseUrl, sourceId, 'POPULAR', page: page);
+
+  Future<SourceMangaPage> searchSourceMangaPage(String baseUrl, int sourceId, String search, {int page = 1}) =>
+      _fetchSourceMangaPage(baseUrl, sourceId, 'SEARCH', search: search, page: page);
+
+  Future<SourceMangaPage> _fetchSourceMangaPage(String baseUrl, int sourceId, String type, {String? search, int page = 1}) async {
+    if (page < 1) throw ArgumentError.value(page, 'page', 'Page numbers start at 1.');
     const query = r'''
       mutation MangaKanSourceManga($source: LongString!, $type: FetchSourceMangaType!, $page: Int!, $query: String) {
         fetchSourceManga(input: { source: $source, type: $type, page: $page, query: $query }) {
@@ -136,12 +149,15 @@ class SuwayomiApi {
     final data = await _query(baseUrl, query, {
       'source': sourceId.toString(),
       'type': type,
-      'page': 1,
+      'page': page,
       'query': search,
     });
     final payload = data['fetchSourceManga'] as Map<String, dynamic>? ?? const {};
     final mangas = payload['mangas'] as List<dynamic>? ?? const [];
-    return mangas.map((item) => SourceManga.fromJson(item as Map<String, dynamic>)).toList();
+    return SourceMangaPage(
+      mangas: mangas.map((item) => SourceManga.fromJson(item as Map<String, dynamic>)).toList(),
+      hasNextPage: payload['hasNextPage'] as bool? ?? false,
+    );
   }
 
   Future<MangaDetails> fetchMangaDetails(String baseUrl, int mangaId) async {
