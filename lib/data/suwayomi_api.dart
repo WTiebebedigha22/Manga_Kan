@@ -100,6 +100,10 @@ class SuwayomiApi {
     return decoded['data'] as Map<String, dynamic>? ?? const {};
   }
 
+  Future<void> checkConnection(String baseUrl) async {
+    await _query(baseUrl, 'query MangaKanConnectionCheck { __typename }');
+  }
+
   Future<List<MangaSource>> getSources(String baseUrl) async {
     const query = r'''
       query MangaKanSources {
