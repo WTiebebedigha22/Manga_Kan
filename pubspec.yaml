@@ -8,6 +8,7 @@ environment:
   flutter: ">=3.22.0"
 
 dependencies:
+  scrollable_positioned_list: ^0.3.8
   flutter:
     sdk: flutter
   http: ^1.2.2
