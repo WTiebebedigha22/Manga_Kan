@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'data/suwayomi_api.dart';
 import 'data/manga_library_store.dart';
 import 'data/reading_progress_store.dart';
