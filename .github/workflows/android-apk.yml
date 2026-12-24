@@ -48,6 +48,45 @@ jobs:
       - name: Generate Android platform project
         run: flutter create --platforms=android --project-name=manga_kan --org=app.mangakan .
 
+      - name: Ensure Android INTERNET permission
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest.is_file():
+              raise SystemExit(f"Generated manifest not found: {manifest}")
+
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          android_ns = "http://schemas.android.com/apk/res/android"
+          permission = "android.permission.INTERNET"
+          exists = any(
+              node.tag == "uses-permission"
+              and node.get(f"{{{android_ns}}}name") == permission
+              for node in root
+          )
+          if not exists:
+              node = ET.Element(
+                  "uses-permission",
+                  {f"{{{android_ns}}}name": permission},
+              )
+              application = root.find("application")
+              root.insert(list(root).index(application) if application is not None else len(root), node)
+              ET.register_namespace("android", android_ns)
+              tree.write(manifest, encoding="utf-8", xml_declaration=True)
+
+          # Fail the build if the manifest does not explicitly contain it.
+          verified = ET.parse(manifest).getroot()
+          assert any(
+              node.tag == "uses-permission"
+              and node.get(f"{{{android_ns}}}name") == permission
+              for node in verified
+          ), "INTERNET permission missing from main Android manifest"
+          print("Verified INTERNET permission in main Android manifest.")
+          PY
+
       - name: Resolve dependencies
         run: flutter pub get
 
