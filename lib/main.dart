@@ -783,24 +783,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
     );
   }
 
-  Widget _connectPrompt() => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(color: _surfaceAlt, borderRadius: BorderRadius.circular(17)),
-    child: Row(
-      children: [
-        const Icon(Icons.link_rounded, color: _lavender, size: 25),
-        const SizedBox(width: 13),
-        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Connect your server', style: TextStyle(fontWeight: FontWeight.w700)),
-          SizedBox(height: 4),
-          Text('Link your Suwayomi server to start using your sources and library.', style: TextStyle(color: _muted, fontSize: 11)),
-        ])),
-        TextButton(onPressed: () => setState(() => _destination = _Destination.settings), child: const Text('Set up')),
-      ],
-    ),
-  );
-
-
   Future<void> _loadSources() async {
     if (_serverController.text.trim().isEmpty) return;
     setState(() { _loadingSources = true; _sourceError = null; });
@@ -1489,9 +1471,3 @@ class _MangaKanShellState extends State<MangaKanShell> {
   );
 }
 
-class _Feature {
-  const _Feature(this.icon, this.title, this.description);
-  final IconData icon;
-  final String title;
-  final String description;
-}
