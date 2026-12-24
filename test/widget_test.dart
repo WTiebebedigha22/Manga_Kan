@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('shows Manga_kan discovery shell', (tester) async {
+  testWidgets('shows the redesigned Manga_kan discovery home', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     await tester.pumpWidget(MangaKanApp(
@@ -16,7 +16,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Manga_kan'), findsOneWidget);
-    expect(find.text('Every story\nhas a home.'), findsOneWidget);
-    expect(find.text('Connect your server'), findsOneWidget);
+    expect(find.text('YOUR NEXT OBSESSION STARTS HERE'), findsOneWidget);
+    expect(find.text('Stories worth\nstaying up for.'), findsOneWidget);
+    expect(find.text('Recommended for you'), findsOneWidget);
+    expect(find.text('Your taste, your recommendations'), findsOneWidget);
+    expect(find.text('A fresh world of stories awaits'), findsOneWidget);
   });
 }
