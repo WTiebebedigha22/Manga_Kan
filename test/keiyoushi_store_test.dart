@@ -88,6 +88,48 @@ void main() {
     expect(store.name, 'Keiyoushi API Store');
   });
 
+  test('uses GitHub API when the configured GitHub URL returns HTTP error', () async {
+    final attemptedHosts = <String>[];
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      attemptedHosts.add(request.url.host);
+      if (request.url.host == 'github.com') {
+        return http.Response('Not found', 404);
+      }
+      expect(request.url.host, 'api.github.com');
+      return http.Response.bytes(_message([
+        _stringField(1, 'HTTP Fallback Store'),
+        _messageField(4, _message([])),
+        _messageField(101, _message([])),
+      ]), 200);
+    }));
+    addTearDown(client.close);
+
+    final store = await client.fetchRepository(
+      'https://github.com/keiyoushi/extensions/raw/repo/index.pb',
+    );
+    expect(store.name, 'HTTP Fallback Store');
+    expect(attemptedHosts, ['github.com', 'api.github.com']);
+  });
+
+  test('reports both HTTP failures when GitHub API also rejects the request', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      if (request.url.host == 'github.com') return http.Response('Not found', 404);
+      return http.Response('Forbidden', 403);
+    }));
+    addTearDown(client.close);
+
+    await expectLater(
+      client.fetchRepository(
+        'https://github.com/keiyoushi/extensions/raw/repo/index.pb',
+      ),
+      throwsA(isA<KeiyoushiStoreException>().having(
+        (error) => error.message,
+        'message',
+        allOf(contains('HTTP 404'), contains('HTTP 403'), contains('api.github.com')),
+      )),
+    );
+  });
+
   test('reports original and API errors without trying jsDelivr', () async {
     final attemptedHosts = <String>[];
     final client = KeiyoushiStoreClient(client: MockClient((request) async {
