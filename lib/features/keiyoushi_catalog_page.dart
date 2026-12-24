@@ -248,12 +248,13 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
       KeiyoushiContentWarning.unspecified => 'UNSPECIFIED',
     };
 
-    return Container(
-      decoration: BoxDecoration(
-        color: _catalogSurface,
+    return Material(
+      color: _catalogSurface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.white.withOpacity(.055)),
+        side: BorderSide(color: Colors.white.withOpacity(.055)),
       ),
+      clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         key: PageStorageKey<String>(extension.packageName),
         leading: CircleAvatar(
