@@ -59,8 +59,8 @@ class KeiyoushiSource {
 
 enum KeiyoushiContentWarning { unspecified, safe, mixed, nsfw }
 
-/// Reads Mihon/Tachiyomi-style repo.json descriptors and protobuf index.pb files.
-/// This is catalogue metadata only; it does not execute downloaded extension APKs.
+/// Reads Mihon/Tachiyomi repo.json descriptors, JSON extension catalogues,
+/// and protobuf index.pb files. Catalogue metadata only; APKs are not executed.
 class KeiyoushiStoreClient {
   KeiyoushiStoreClient({http.Client? client}) : _client = client ?? http.Client();
   final http.Client _client;
@@ -83,12 +83,18 @@ class KeiyoushiStoreClient {
       }
       throw const KeiyoushiStoreException('URL is neither a valid repo.json nor an index.pb catalogue.');
     }
+    if (decoded is List) {
+      return _parseJsonCatalogue(decoded, uri);
+    }
     if (decoded is! Map<String, dynamic>) {
       if (uri.path.toLowerCase().endsWith('.pb')) {
         return fetch(indexUrl: uri.toString());
       }
-      throw const KeiyoushiStoreException('Repository descriptor must be a JSON object.');
+      throw const KeiyoushiStoreException('Repository must be a JSON object or extension catalogue array.');
     }
+    // Some catalogue mirrors wrap the list in an `extensions` property.
+    final wrapped = decoded['extensions'];
+    if (wrapped is List) return _parseJsonCatalogue(wrapped, uri, metadata: decoded);
     final index = decoded['index_v2'] ?? decoded['index'];
     if (index is! String || index.isEmpty) {
       throw const KeiyoushiStoreException('This repo.json has no index_v2/index URL.');
@@ -110,6 +116,81 @@ class KeiyoushiStoreClient {
       );
     }
     return store;
+  }
+
+
+  KeiyoushiStore _parseJsonCatalogue(
+    List<dynamic> entries,
+    Uri uri, {
+    Map<String, dynamic>? metadata,
+  }) {
+    final extensions = <KeiyoushiExtension>[];
+    for (final raw in entries) {
+      if (raw is! Map) continue;
+      final item = Map<String, dynamic>.from(raw);
+      final name = item['name']?.toString().trim() ?? '';
+      final packageName = (item['pkg'] ?? item['packageName'] ?? item['package'])
+          ?.toString().trim() ?? '';
+      if (name.isEmpty || packageName.isEmpty) continue;
+      final apk = (item['apk'] ?? item['apkUrl'] ?? '').toString().trim();
+      final apkUri = apk.isEmpty
+          ? ''
+          : uri.resolve(apk.contains('/') ? apk : 'apk/$apk').toString();
+      final sources = <KeiyoushiSource>[];
+      final rawSources = item['sources'];
+      if (rawSources is List) {
+        for (final rawSource in rawSources) {
+          if (rawSource is! Map) continue;
+          final source = Map<String, dynamic>.from(rawSource);
+          final idValue = source['id'];
+          final id = idValue is int
+              ? idValue
+              : int.tryParse(idValue?.toString() ?? '') ?? 0;
+          sources.add(KeiyoushiSource(
+            id: id,
+            name: (source['name'] ?? '').toString(),
+            language: (source['lang'] ?? source['language'] ?? '').toString(),
+            homeUrl: (source['baseUrl'] ?? source['base_url'] ?? source['url'] ?? '').toString(),
+            message: source['message']?.toString(),
+          ));
+        }
+      }
+      final nsfwValue = item['nsfw'];
+      final nsfw = nsfwValue == true ||
+          (nsfwValue is num && nsfwValue > 0) ||
+          nsfwValue?.toString() == '1';
+      extensions.add(KeiyoushiExtension(
+        name: name,
+        packageName: packageName,
+        apkUrl: apkUri,
+        iconUrl: '',
+        extensionLib: (item['lib'] ?? '').toString(),
+        versionCode: (item['code'] is num)
+            ? (item['code'] as num).toInt()
+            : int.tryParse(item['code']?.toString() ?? '') ?? 0,
+        versionName: (item['version'] ?? '').toString(),
+        contentWarning: nsfw
+            ? KeiyoushiContentWarning.nsfw
+            : KeiyoushiContentWarning.safe,
+        sources: List.unmodifiable(sources),
+      ));
+    }
+    if (extensions.isEmpty) {
+      throw const KeiyoushiStoreException(
+        'JSON catalogue contains no valid extensions (each entry needs name and pkg).',
+      );
+    }
+    final meta = metadata?['meta'];
+    final metaMap = meta is Map ? Map<String, dynamic>.from(meta) : metadata ?? {};
+    final repoName = (metaMap['name'] ?? metadata?['name'])?.toString();
+    return KeiyoushiStore(
+      name: repoName?.trim().isNotEmpty == true ? repoName!.trim() : uri.host,
+      badgeLabel: repoName?.trim().isNotEmpty == true ? repoName!.trim() : uri.host,
+      signingKey: (metaMap['signingKeyFingerprint'] ?? '').toString(),
+      website: (metaMap['website'] ?? '').toString(),
+      indexUrl: uri.toString(),
+      extensions: List.unmodifiable(extensions),
+    );
   }
 
   Future<KeiyoushiStore> fetch({String indexUrl = keiyoushiIndexUrl}) async {
