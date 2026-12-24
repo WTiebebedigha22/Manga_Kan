@@ -64,6 +64,59 @@ void main() {
     expect(store.name, 'Fallback Store');
   });
 
+
+  test('loads a direct Mihon index.json catalogue', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      expect(request.url.path, '/repo/index.json');
+      return http.Response(jsonEncode([
+        {
+          'name': 'MangaDex',
+          'pkg': 'eu.kanade.tachiyomi.extension.en.mangadex',
+          'apk': 'tachiyomi-en.mangadex-v1.2.3.apk',
+          'lang': 'en',
+          'code': 123,
+          'version': '1.2.3',
+          'nsfw': 0,
+          'sources': [
+            {'name': 'MangaDex', 'lang': 'en', 'id': '123456789',
+             'baseUrl': 'https://mangadex.org'}
+          ]
+        }
+      ]), 200);
+    }));
+    addTearDown(client.close);
+    final store = await client.fetchRepository(
+      'https://example.org/repo/index.json',
+    );
+    expect(store.extensions, hasLength(1));
+    final extension = store.extensions.single;
+    expect(extension.name, 'MangaDex');
+    expect(extension.packageName, 'eu.kanade.tachiyomi.extension.en.mangadex');
+    expect(extension.apkUrl,
+      'https://example.org/repo/apk/tachiyomi-en.mangadex-v1.2.3.apk');
+    expect(extension.versionCode, 123);
+    expect(extension.sources.single.id, 123456789);
+    expect(extension.sources.single.homeUrl, 'https://mangadex.org');
+    expect(extension.contentWarning, KeiyoushiContentWarning.safe);
+  });
+
+  test('loads a wrapped JSON extension catalogue and NSFW flag', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((_) async =>
+      http.Response(jsonEncode({
+        'name': 'Mirror',
+        'extensions': [{
+          'name': 'Adult Source', 'pkg': 'example.adult', 'apk': 'apk/a.apk',
+          'lang': 'en', 'code': 7, 'version': '7.0', 'nsfw': 1,
+          'sources': []
+        }]
+      }), 200)));
+    addTearDown(client.close);
+    final store = await client.fetchRepository('https://example.org/index.json');
+    expect(store.name, 'Mirror');
+    expect(store.extensions.single.contentWarning, KeiyoushiContentWarning.nsfw);
+    expect(store.extensions.single.apkUrl, 'https://example.org/apk/a.apk');
+  });
+
   test('rejects non-HTTPS repository URLs', () async {
     final client = KeiyoushiStoreClient(client: MockClient((_) async => http.Response('', 200)));
     addTearDown(client.close);
