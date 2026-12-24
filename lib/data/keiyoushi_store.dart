@@ -72,6 +72,9 @@ class KeiyoushiStoreClient {
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       throw const KeiyoushiStoreException('Enter a valid HTTPS repository URL.');
     }
+    if (uri.path.toLowerCase().endsWith('.pb')) {
+      return fetch(indexUrl: uri.toString());
+    }
     final response = await _get(uri);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw KeiyoushiStoreException('Repository returned HTTP ${response.statusCode}.');
