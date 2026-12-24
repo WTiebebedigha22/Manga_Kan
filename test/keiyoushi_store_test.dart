@@ -89,6 +89,36 @@ void main() {
       expect(store.name, 'Keiyoushi');
     });
 
+    test('falls back to jsDelivr when both GitHub hosts fail DNS', () async {
+      final index = _message([
+        _stringField(1, 'Keiyoushi'),
+        _stringField(2, 'Keiyoushi'),
+        _stringField(3, 'fingerprint'),
+        _messageField(4, _message([_stringField(1, 'https://example.org')])),
+        _messageField(101, _message([])),
+      ]);
+      final requestedHosts = <String>[];
+      final client = KeiyoushiStoreClient(
+        client: MockClient((request) async {
+          requestedHosts.add(request.url.host);
+          if (request.url.host != 'cdn.jsdelivr.net') {
+            throw StateError('Failed host lookup: ${request.url.host}');
+          }
+          return http.Response.bytes(index, 200);
+        }),
+      );
+      addTearDown(client.close);
+
+      final store = await client.fetch();
+
+      expect(requestedHosts, [
+        'github.com',
+        'raw.githubusercontent.com',
+        'cdn.jsdelivr.net',
+      ]);
+      expect(store.name, 'Keiyoushi');
+    });
+
     test('reports a non-success HTTP response', () async {
       final client = KeiyoushiStoreClient(
         client: MockClient((_) async => http.Response('unavailable', 503)),
