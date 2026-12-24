@@ -62,6 +62,33 @@ void main() {
       expect(item.sources.single.language, 'en');
     });
 
+
+    test('falls back to the direct raw GitHub host', () async {
+      final source = _message([
+        _stringField(1, 'Keiyoushi'),
+        _stringField(2, 'Keiyoushi'),
+        _stringField(3, 'fingerprint'),
+        _messageField(4, _message([_stringField(1, 'https://example.org')])),
+        _messageField(101, _message([])),
+      ]);
+      final requestedHosts = <String>[];
+      final client = KeiyoushiStoreClient(
+        client: MockClient((request) async {
+          requestedHosts.add(request.url.host);
+          if (request.url.host == 'github.com') {
+            throw StateError('Failed host lookup');
+          }
+          return http.Response.bytes(source, 200);
+        }),
+      );
+      addTearDown(client.close);
+
+      final store = await client.fetch();
+
+      expect(requestedHosts, ['github.com', 'raw.githubusercontent.com']);
+      expect(store.name, 'Keiyoushi');
+    });
+
     test('reports a non-success HTTP response', () async {
       final client = KeiyoushiStoreClient(
         client: MockClient((_) async => http.Response('unavailable', 503)),
