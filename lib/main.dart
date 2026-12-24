@@ -41,11 +41,134 @@ class MangaKanApp extends StatelessWidget {
         title: 'Manga_kan',
         debugShowCheckedModeBanner: false,
         theme: themeController.theme,
-        home: MangaKanShell(
-          preferences: preferences,
-          themeController: themeController,
+        home: MangaKanSplash(
+          child: MangaKanShell(
+            preferences: preferences,
+            themeController: themeController,
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// Short branded launch screen shown before the main interface.
+class MangaKanSplash extends StatefulWidget {
+  const MangaKanSplash({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<MangaKanSplash> createState() => _MangaKanSplashState();
+}
+
+class _MangaKanSplashState extends State<MangaKanSplash>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _fade;
+  late final Animation<double> _scale;
+  bool _showApp = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 850),
+    )..forward();
+    _fade = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    _scale = Tween<double>(begin: .82, end: 1).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
+    );
+    Future<void>.delayed(const Duration(milliseconds: 1650), () {
+      if (mounted) setState(() => _showApp = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 420),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: _showApp
+          ? KeyedSubtree(key: const ValueKey('manga-kan-app'), child: widget.child)
+          : Scaffold(
+              key: const ValueKey('manga-kan-splash'),
+              backgroundColor: const Color(0xFF100C18),
+              body: Center(
+                child: FadeTransition(
+                  opacity: _fade,
+                  child: ScaleTransition(
+                    scale: _scale,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 92,
+                          height: 92,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [_violet, Color(0xFF6240A5)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(28),
+                            boxShadow: [
+                              BoxShadow(
+                                color: _violet.withOpacity(.28),
+                                blurRadius: 34,
+                                spreadRadius: 2,
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.auto_stories_rounded,
+                            color: Colors.white,
+                            size: 48,
+                          ),
+                        ),
+                        const SizedBox(height: 23),
+                        const Text(
+                          'Manga_kan',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -.8,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          '漫画館  ·  YOUR STORY SPACE',
+                          style: TextStyle(
+                            color: _lavender,
+                            fontSize: 10,
+                            letterSpacing: 2.1,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 30),
+                        SizedBox(
+                          width: 76,
+                          child: LinearProgressIndicator(
+                            minHeight: 2,
+                            backgroundColor: Colors.white12,
+                            valueColor: AlwaysStoppedAnimation<Color>(_violet),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
     );
   }
 }
