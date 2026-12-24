@@ -335,7 +335,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
   };
 
   Widget _discover() {
-    final recent = _progressStore.loadAll()
+    final recent = [..._progressStore.loadAll()]
       ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     final saved = _library;
     final hero = saved.isEmpty ? null : saved.first;
