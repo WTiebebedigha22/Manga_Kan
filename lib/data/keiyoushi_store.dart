@@ -152,9 +152,61 @@ class KeiyoushiStoreClient {
     return _ProtoMessage(response.bodyBytes);
   }
 
-  Future<http.Response> _get(Uri uri) => _client
-      .get(uri, headers: const {'accept': 'application/octet-stream, application/json'})
-      .timeout(const Duration(seconds: 30));
+  /// Fetches a repository URL, retrying GitHub-hosted files through jsDelivr
+  /// when raw.githubusercontent.com cannot be resolved or reached.
+  Future<http.Response> _get(Uri uri) async {
+    try {
+      return await _client
+          .get(uri, headers: const {
+            'accept': 'application/octet-stream, application/json',
+          })
+          .timeout(const Duration(seconds: 30));
+    } catch (error) {
+      final fallback = _jsDelivrFallback(uri);
+      if (fallback == null) rethrow;
+      try {
+        return await _client
+            .get(fallback, headers: const {
+              'accept': 'application/octet-stream, application/json',
+            })
+            .timeout(const Duration(seconds: 30));
+      } catch (_) {
+        // Preserve the original error so callers can diagnose the failing host.
+        rethrow;
+      }
+    }
+  }
+
+  Uri? _jsDelivrFallback(Uri uri) {
+    final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
+    if (uri.host == 'raw.githubusercontent.com' && segments.length >= 4) {
+      final owner = segments[0];
+      final repository = segments[1];
+      final branch = segments[2];
+      final path = segments.skip(3).join('/');
+      return Uri.https(
+        'cdn.jsdelivr.net',
+        '/gh/$owner/$repository@$branch/$path',
+        uri.queryParameters.isEmpty ? null : uri.queryParameters,
+      );
+    }
+
+    // GitHub's /owner/repo/raw/branch/path URLs may redirect to raw.githubusercontent.com.
+    if (uri.host == 'github.com' &&
+        segments.length >= 5 &&
+        segments[2] == 'raw') {
+      final owner = segments[0];
+      final repository = segments[1];
+      final branch = segments[3];
+      final path = segments.skip(4).join('/');
+      return Uri.https(
+        'cdn.jsdelivr.net',
+        '/gh/$owner/$repository@$branch/$path',
+        uri.queryParameters.isEmpty ? null : uri.queryParameters,
+      );
+    }
+    return null;
+  }
 
   List<KeiyoushiExtension> _parseExtensionList(_ProtoMessage list) =>
       list.messages(1).map((message) {
