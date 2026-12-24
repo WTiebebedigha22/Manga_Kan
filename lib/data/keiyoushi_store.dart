@@ -97,23 +97,33 @@ class KeiyoushiStoreClient {
           'Keiyoushi returned HTTP ${response.statusCode}.',
         );
       }
-    } catch (error) {
-      // GitHub's /raw/ endpoint redirects to raw.githubusercontent.com.
-      // Some Android networks fail DNS resolution for github.com while the
-      // raw host remains reachable, so retry the same official index directly.
+    } catch (primaryError) {
+      // Try hosts that do not require resolving github.com. Some mobile
+      // networks resolve raw.githubusercontent.com or jsDelivr independently.
       if (indexUri.host != 'github.com') rethrow;
-      try {
-        response = await _getIndex(Uri.parse(_keiyoushiRawFallbackUrl));
-      } catch (fallbackError) {
-        throw KeiyoushiStoreException(
-          'Unable to reach the Keiyoushi catalogue. Check your internet '
-          'connection or DNS settings and try again. '
-          'Primary request: $error; direct mirror: $fallbackError',
-        );
+      Object? lastError = primaryError;
+      var loaded = false;
+      for (final mirror in [
+        _keiyoushiRawFallbackUrl,
+        'https://cdn.jsdelivr.net/gh/keiyoushi/extensions@repo/index.pb',
+      ]) {
+        try {
+          response = await _getIndex(Uri.parse(mirror));
+          if (response.statusCode >= 200 && response.statusCode < 300) {
+            loaded = true;
+            break;
+          }
+          lastError = 'HTTP ${response.statusCode} from $mirror';
+        } catch (mirrorError) {
+          lastError = mirrorError;
+        }
       }
-      if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (!loaded) {
         throw KeiyoushiStoreException(
-          'Keiyoushi returned HTTP ${response.statusCode} from both catalogue URLs.',
+          'Unable to reach the Keiyoushi catalogue through GitHub, '
+          'raw GitHub, or jsDelivr. This usually means the device/network '
+          'cannot resolve or reach these hosts. Check DNS or try another '
+          'network. Primary request: $primaryError; last mirror error: $lastError',
         );
       }
     }
