@@ -4,6 +4,7 @@ import 'data/suwayomi_api.dart';
 import 'data/manga_library_store.dart';
 import 'data/reading_progress_store.dart';
 import 'data/chapter_download_store.dart';
+import 'data/release_updates_service.dart';
 import 'theme/app_theme.dart';
 import 'features/reader_page.dart';
 import 'features/keiyoushi_catalog_page.dart';
@@ -192,6 +193,9 @@ class _MangaKanShellState extends State<MangaKanShell> {
   late final MangaLibraryStore _libraryStore;
   late final ReadingProgressStore _progressStore;
   late final ChapterDownloadStore _downloadStore;
+  late final ReleaseUpdatesService _releaseUpdatesService;
+  List<MangaKanRelease> _releaseNotes = const [];
+  bool _hasNewRelease = false;
   List<DownloadedChapter> _downloads = [];
   final Map<String, String> _downloadActivity = {};
   List<SavedManga> _library = [];
@@ -203,6 +207,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
     _libraryStore = MangaLibraryStore(widget.preferences);
     _progressStore = ReadingProgressStore(widget.preferences);
     _downloadStore = ChapterDownloadStore(widget.preferences);
+    _releaseUpdatesService = ReleaseUpdatesService();
+    _checkReleaseUpdates();
     _downloads = _downloadStore.loadAll();
     _downloadStore.recoverInterruptedDownloads().then((items) {
       if (mounted) setState(() => _downloads = items);
@@ -218,6 +224,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
     _serverController.dispose();
     _api.close();
     _downloadStore.close();
+    _releaseUpdatesService.close();
     super.dispose();
   }
 
@@ -382,9 +389,100 @@ class _MangaKanShellState extends State<MangaKanShell> {
           children: [
             if (!desktop) ...[_brand(), const Spacer()],
             if (desktop) Text(_title, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
-            if (!desktop) IconButton(onPressed: () => setState(() => _destination = _Destination.settings), icon: const Icon(Icons.tune_rounded)),
             if (desktop) const Spacer(),
+            IconButton(
+              tooltip: 'Release notes and news',
+              onPressed: _showReleaseNotes,
+              icon: Badge(isLabelVisible: _hasNewRelease, smallSize: 8, child: const Icon(Icons.notifications_active_outlined)),
+            ),
+            if (!desktop) IconButton(onPressed: () => setState(() => _destination = _Destination.settings), icon: const Icon(Icons.tune_rounded)),
           ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _checkReleaseUpdates() async {
+    try {
+      final releases = await _releaseUpdatesService.fetchLatest();
+      if (!mounted || releases.isEmpty) return;
+      final latestTag = releases.first.tagName;
+      final previousTag = widget.preferences.getString('manga_kan_last_seen_release');
+      if (previousTag == null) {
+        await widget.preferences.setString('manga_kan_last_seen_release', latestTag);
+      } else if (previousTag != latestTag) {
+        setState(() {
+          _releaseNotes = releases;
+          _hasNewRelease = true;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 7),
+          content: Text('Manga_kan update available: ${releases.first.title}'),
+          action: SnackBarAction(label: 'VIEW', onPressed: _showReleaseNotes),
+        ));
+      }
+      if (mounted) setState(() => _releaseNotes = releases);
+    } catch (_) {
+      // The app remains usable when GitHub's public release feed is offline.
+    }
+  }
+
+  Future<void> _showReleaseNotes() async {
+    if (_releaseNotes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text('Release notes are unavailable right now. Try again later.'),
+      ));
+      return;
+    }
+    setState(() => _hasNewRelease = false);
+    await widget.preferences.setString('manga_kan_last_seen_release', _releaseNotes.first.tagName);
+    if (!mounted) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _surface,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * .72,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 12, 10),
+                child: Row(children: [
+                  const Expanded(child: Text('Release notes & news', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
+                  IconButton(onPressed: () => Navigator.pop(sheetContext), icon: const Icon(Icons.close)),
+                ]),
+              ),
+              Expanded(child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                itemCount: _releaseNotes.length,
+                separatorBuilder: (_, __) => const Divider(color: Colors.white12, height: 24),
+                itemBuilder: (_, index) {
+                  final release = _releaseNotes[index];
+                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(release.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                    const SizedBox(height: 4),
+                    Text(release.tagName, style: const TextStyle(color: _lavender, fontSize: 10)),
+                    if (release.publishedAt != null) ...[
+                      const SizedBox(height: 4),
+                      Text(release.publishedAt!.toLocal().toString().split('.').first, style: const TextStyle(color: _muted, fontSize: 10)),
+                    ],
+                    if (release.notes.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(release.notes, style: const TextStyle(color: _muted, fontSize: 12, height: 1.5)),
+                    ],
+                    Align(alignment: Alignment.centerRight, child: TextButton(
+                      onPressed: () => launchUrl(release.url, mode: LaunchMode.externalApplication),
+                      child: const Text('View release'),
+                    )),
+                  ]);
+                },
+              )),
+            ],
+          ),
         ),
       ),
     );
