@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 /// Suwayomi server endpoint.
 const keiyoushiIndexUrl =
     'https://github.com/keiyoushi/extensions/raw/repo/index.pb';
+const _keiyoushiRawFallbackUrl =
+    'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb';
 
 class KeiyoushiStore {
   const KeiyoushiStore({
@@ -87,13 +89,33 @@ class KeiyoushiStoreClient {
 
   Future<KeiyoushiStore> fetch({String indexUrl = keiyoushiIndexUrl}) async {
     final indexUri = Uri.parse(indexUrl);
-    final response = await _client
-        .get(indexUri, headers: const {'accept': 'application/octet-stream'})
-        .timeout(const Duration(seconds: 30));
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw KeiyoushiStoreException(
-        'Keiyoushi returned HTTP ${response.statusCode}.',
-      );
+    http.Response response;
+    try {
+      response = await _getIndex(indexUri);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw KeiyoushiStoreException(
+          'Keiyoushi returned HTTP ${response.statusCode}.',
+        );
+      }
+    } catch (error) {
+      // GitHub's /raw/ endpoint redirects to raw.githubusercontent.com.
+      // Some Android networks fail DNS resolution for github.com while the
+      // raw host remains reachable, so retry the same official index directly.
+      if (indexUri.host != 'github.com') rethrow;
+      try {
+        response = await _getIndex(Uri.parse(_keiyoushiRawFallbackUrl));
+      } catch (fallbackError) {
+        throw KeiyoushiStoreException(
+          'Unable to reach the Keiyoushi catalogue. Check your internet '
+          'connection or DNS settings and try again. '
+          'Primary request: $error; direct mirror: $fallbackError',
+        );
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw KeiyoushiStoreException(
+          'Keiyoushi returned HTTP ${response.statusCode} from both catalogue URLs.',
+        );
+      }
     }
 
     final index = _ProtoMessage(response.bodyBytes);
@@ -179,6 +201,10 @@ class KeiyoushiStoreClient {
       );
     }).toList(growable: false);
   }
+
+  Future<http.Response> _getIndex(Uri uri) => _client
+      .get(uri, headers: const {'accept': 'application/octet-stream'})
+      .timeout(const Duration(seconds: 30));
 
   void close() => _client.close();
 }
