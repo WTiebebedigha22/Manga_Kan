@@ -33,7 +33,6 @@ class MangaDexSource extends JsonMangaSourceAdapter {
       'includes[]': 'cover_art',
       'availableTranslatedLanguage[]': 'en',
       'contentRating[]': 'safe',
-      'contentRating[]': 'suggestive',
     }));
     return _parsePage(json);
   }
