@@ -13,6 +13,8 @@ void main() {
       preferences: preferences,
       themeController: MangaKanThemeController(preferences),
     ));
+    expect(find.text('YOUR STORY SPACE'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1800));
     await tester.pumpAndSettle();
 
     expect(find.text('Manga_kan'), findsOneWidget);
