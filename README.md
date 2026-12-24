@@ -11,17 +11,32 @@ Manga_kan is a Flutter manga reader for Android, iOS, Windows, macOS and Linux.
 - The app no longer displays a Suwayomi server URL field or server-connection status in its primary navigation/settings.
 - Keiyoushi APK installation and execution are **not** implemented yet. The existing manga details, chapter reader and some library/download flows still contain legacy Suwayomi GraphQL dependencies; the standalone migration is not complete.
 
-## Keiyoushi
+## Extension repositories
 
-Manga_kan uses the official Keiyoushi index as its intended extension catalogue:
+Manga_kan supports user-managed Mihon/Tachiyomi-compatible catalogue URLs. The following community repositories are useful starting points; repository maintainers control their contents and availability.
 
-```
+| Repository | Catalogue URL | Notes |
+|---|---|---|
+| [Project Nox](https://github.com/ProjectNox-org/manga-extensoes) | `https://raw.githubusercontent.com/ProjectNox-org/manga-extensoes/repo/index.pb` | Protobuf v2 catalogue. Also publishes `index.min.json` and `index.json`. |
+| [MHRepo / MHExtensions](https://github.com/marbou92/MHRepo) | `https://raw.githubusercontent.com/marbou92/MHRepo/main/repo.json` | Repository descriptor that points to its protobuf catalogue and publishes signing-key metadata. |
+| [Yūzōnō Cursed Manga](https://github.com/yuzono/cursed-manga-extensions) | `https://raw.githubusercontent.com/yuzono/cursed-manga-repo/repo/index.pb` | Community-maintained catalogue for additional Mihon-compatible sources. |
+
+The main [Keiyoushi repository](https://github.com/keiyoushi/extensions) is also available:
+
+```text
 https://github.com/keiyoushi/extensions/raw/repo/index.pb
 ```
 
-The index is a Protocol Buffers store document. It can contain extension metadata directly or point to a separate protobuf extension list. The client decodes the current Mihon store schema and exposes package and source metadata to the app layer.
+### Adding a repository
 
-**Important:** an extension entry is not itself a runnable source. Keiyoushi packages are Android extension APKs built for the Mihon extension API. Listing or downloading an APK does not make its source executable. A compatible Android extension host/runtime, package signature verification, trust UI and source lifecycle integration are still required before Keiyoushi extensions can power search, manga details, chapters and page loading inside Manga_kan. The current catalogue client deliberately does not install or execute third-party code.
+1. Open **Sources** in Manga_kan.
+2. Choose **Add repository**.
+3. Paste one of the catalogue URLs above (or another trusted HTTPS repository URL).
+4. Refresh the catalogue to load its published extension metadata.
+
+Only add repositories you trust. Third-party repositories and their extensions are not reviewed or endorsed by Manga_kan. Catalogue availability can change, and an extension listed by a repository may still be unavailable or incompatible.
+
+**Runtime status:** Manga_kan currently discovers and displays catalogue metadata; it does not yet install or execute third-party extension APKs. A compatible extension runtime, package/signature verification, trust controls and source lifecycle integration are still required before these entries can provide live manga search, chapters or page loading in Manga_kan. Do not treat adding a repository as installing a working source.
 
 ## Development
 
