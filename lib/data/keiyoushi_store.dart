@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show gzip;
 import 'dart:typed_data';
@@ -229,11 +230,19 @@ class KeiyoushiStoreClient {
 
   Future<KeiyoushiStore> fetch({String indexUrl = keiyoushiIndexUrl}) async {
     final uri = Uri.parse(indexUrl);
-    final response = await _get(uri);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw KeiyoushiStoreException('Catalogue returned HTTP ${response.statusCode}.');
+    late final http.Response response;
+    try {
+      response = await _get(uri);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw KeiyoushiStoreException('Catalogue returned HTTP ${response.statusCode}.');
+      }
+    } catch (error) {
+      // JSON is a transport fallback only. A successfully downloaded but
+      // malformed protobuf must remain a visible decoding error.
+      if (!_isJsonFallbackEligible(error)) rethrow;
+      return _fetchJsonFallback(uri, error);
     }
-    final index = _ProtoMessage(_decodeProtobuf(response.bodyBytes));
+    final index = _ProtoMessage(await _decodeProtobuf(response.bodyBytes));
     final name = index.string(1);
     final badge = index.string(2);
     final key = index.string(3);
@@ -264,7 +273,7 @@ class KeiyoushiStoreClient {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw KeiyoushiStoreException('Extension list returned HTTP ${response.statusCode}.');
     }
-    return _ProtoMessage(_decodeProtobuf(response.bodyBytes));
+    return _ProtoMessage(await _decodeProtobuf(response.bodyBytes));
   }
 
   /// Try the configured URL, then GitHub's API. Do not silently route
@@ -347,6 +356,47 @@ class KeiyoushiStoreClient {
     );
   }
 
+  bool _isJsonFallbackEligible(Object error) {
+    final message = error.toString().toLowerCase();
+    return message.contains('404') ||
+        message.contains('socketexception') ||
+        message.contains('failed host lookup') ||
+        message.contains('clientexception') ||
+        message.contains('timeoutexception') ||
+        message.contains('connection refused') ||
+        message.contains('connection reset');
+  }
+
+  Future<KeiyoushiStore> _fetchJsonFallback(Uri protobufUri, Object originalError) async {
+    final segments = [...protobufUri.pathSegments];
+    if (segments.isEmpty || !segments.last.toLowerCase().endsWith('.pb')) {
+      throw KeiyoushiStoreException('Protobuf catalogue unavailable: $originalError');
+    }
+    segments[segments.length - 1] = 'index.min.json';
+    final jsonUri = protobufUri.replace(pathSegments: segments);
+    try {
+      final response = await _get(jsonUri);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw KeiyoushiStoreException('JSON catalogue returned HTTP ${response.statusCode}.');
+      }
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is List) return _parseJsonCatalogue(decoded, jsonUri);
+      if (decoded is Map<String, dynamic>) {
+        final extensionList = decoded['extensionList'];
+        if (extensionList is Map && extensionList['extensions'] is List) {
+          return _parseJsonCatalogue(extensionList['extensions'] as List, jsonUri, metadata: decoded);
+        }
+        final extensions = decoded['extensions'];
+        if (extensions is List) return _parseJsonCatalogue(extensions, jsonUri, metadata: decoded);
+      }
+      throw const KeiyoushiStoreException('JSON fallback has an unsupported catalogue structure.');
+    } catch (error) {
+      throw KeiyoushiStoreException(
+        'Protobuf catalogue unavailable ($originalError); JSON fallback failed ($error).',
+      );
+    }
+  }
+
   List<KeiyoushiExtension> _parseExtensionList(_ProtoMessage list) =>
       list.messages(1).map((message) {
         final resources = message.message(3);
@@ -383,15 +433,25 @@ class KeiyoushiStoreException implements Exception {
 /// Keiyoushi publishes index.pb as a gzip-compressed protobuf file.
 /// GitHub's raw/Contents endpoints return those stored bytes without decoding
 /// the file-level compression, so unwrap gzip before parsing protobuf fields.
-List<int> _decodeProtobuf(List<int> bytes) {
-  if (bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b) {
-    try {
-      return gzip.decode(bytes);
-    } on FormatException catch (error) {
-      throw KeiyoushiStoreException('Could not decompress repository catalogue: $error');
-    }
+Future<List<int>> _decodeProtobuf(List<int> bytes) async {
+  if (bytes.length < 2 || bytes[0] != 0x1f || bytes[1] != 0x8b) {
+    return bytes;
   }
-  return bytes;
+  const maxExpandedBytes = 50 * 1024 * 1024;
+  final output = <int>[];
+  try {
+    await for (final chunk in gzip.decoder.bind(Stream<List<int>>.value(bytes))) {
+      if (output.length + chunk.length > maxExpandedBytes) {
+        throw const KeiyoushiStoreException(
+          'Decompressed repository catalogue exceeds the 50 MB safety limit.',
+        );
+      }
+      output.addAll(chunk);
+    }
+    return output;
+  } on FormatException catch (error) {
+    throw KeiyoushiStoreException('Could not decompress repository catalogue: $error');
+  }
 }
 
 class _ProtoMessage {
