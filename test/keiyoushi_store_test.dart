@@ -267,6 +267,45 @@ void main() {
     expect(store.badgeLabel, 'KEI');
   });
 
+  test('falls back to index.min.json when protobuf catalogue returns 404', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      if (request.url.path.endsWith('index.pb')) {
+        return http.Response('not found', 404);
+      }
+      if (request.url.path.endsWith('index.min.json')) {
+        return http.Response(jsonEncode({
+          'name': 'JSON fallback repo',
+          'extensionList': {'extensions': [{
+            'name': 'Fallback Manga',
+            'packageName': 'eu.example.fallback',
+            'resources': {
+              'apkUrl': 'https://example.org/apk/fallback.apk',
+              'iconUrl': 'https://example.org/icon/fallback.png'
+            },
+            'versionCode': 12,
+            'versionName': '1.2',
+            'sources': [{
+              'id': '1234567890123',
+              'name': 'Fallback Source',
+              'language': 'en',
+              'homeUrl': 'https://example.org'
+            }]
+          }]}
+        }), 200);
+      }
+      return http.Response('unexpected URL: ${request.url}', 500);
+    }));
+    addTearDown(client.close);
+
+    final store = await client.fetchRepository(
+      'https://example.org/repo/index.pb',
+    );
+    expect(store.name, 'JSON fallback repo');
+    expect(store.extensions.single.name, 'Fallback Manga');
+    expect(store.extensions.single.iconUrl, 'https://example.org/icon/fallback.png');
+    expect(store.extensions.single.sources.single.id, 1234567890123);
+  });
+
   test('rejects non-HTTPS repository URLs', () async {
     final client = KeiyoushiStoreClient(client: MockClient((_) async => http.Response('', 200)));
     addTearDown(client.close);
