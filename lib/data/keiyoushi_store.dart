@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show gzip;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -232,7 +233,7 @@ class KeiyoushiStoreClient {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw KeiyoushiStoreException('Catalogue returned HTTP ${response.statusCode}.');
     }
-    final index = _ProtoMessage(response.bodyBytes);
+    final index = _ProtoMessage(_decodeProtobuf(response.bodyBytes));
     final name = index.string(1);
     final badge = index.string(2);
     final key = index.string(3);
@@ -263,7 +264,7 @@ class KeiyoushiStoreClient {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw KeiyoushiStoreException('Extension list returned HTTP ${response.statusCode}.');
     }
-    return _ProtoMessage(response.bodyBytes);
+    return _ProtoMessage(_decodeProtobuf(response.bodyBytes));
   }
 
   /// Try the configured URL, then GitHub's API. Do not silently route
@@ -377,6 +378,20 @@ class KeiyoushiStoreException implements Exception {
   final String message;
   @override
   String toString() => message;
+}
+
+/// Keiyoushi publishes index.pb as a gzip-compressed protobuf file.
+/// GitHub's raw/Contents endpoints return those stored bytes without decoding
+/// the file-level compression, so unwrap gzip before parsing protobuf fields.
+List<int> _decodeProtobuf(List<int> bytes) {
+  if (bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b) {
+    try {
+      return gzip.decode(bytes);
+    } on FormatException catch (error) {
+      throw KeiyoushiStoreException('Could not decompress repository catalogue: $error');
+    }
+  }
+  return bytes;
 }
 
 class _ProtoMessage {
