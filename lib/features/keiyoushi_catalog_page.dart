@@ -356,14 +356,13 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
 
   Future<void> _openRepositoryUrl(String value) async {
     final uri = Uri.tryParse(value);
-    if (uri == null || !await canLaunchUrl(uri)) {
-      if (!mounted) return;
+    if (uri == null) return;
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not open this repository link')),
       );
-      return;
     }
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   Widget _extensionCard(KeiyoushiExtension extension) {
