@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/keiyoushi_store.dart';
 
@@ -7,7 +9,7 @@ const _catalogLavender = Color(0xFFD7C4FF);
 const _catalogMuted = Color(0xFFAAA1B9);
 const _catalogSurface = Color(0xFF191522);
 
-/// Browses the official Keiyoushi extension catalogue.
+/// Browses manga extension catalogues and links to their upstream projects.
 ///
 /// This screen is intentionally catalogue-only until the Android Mihon
 /// extension host is available. It never presents an APK download as if that
@@ -96,11 +98,11 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Keiyoushi extensions',
+                    Text('Manga sources',
                         style: TextStyle(
                             fontSize: 21, fontWeight: FontWeight.w800)),
                     SizedBox(height: 4),
-                    Text('Browse the official extension catalogue.',
+                    Text('Browse source repositories and their published catalogues.',
                         style: TextStyle(color: _catalogMuted, fontSize: 12)),
                   ],
                 ),
@@ -109,6 +111,46 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                 tooltip: 'Refresh catalogue',
                 onPressed: _loading ? null : _load,
                 icon: const Icon(Icons.refresh_rounded),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(left: 4, bottom: 8),
+                child: Text('SOURCE REPOSITORIES',
+                    style: TextStyle(
+                        color: _catalogLavender,
+                        fontSize: 10,
+                        letterSpacing: 1.1,
+                        fontWeight: FontWeight.w800)),
+              ),
+              _repositoryCard(
+                name: 'MHExtensions · MHRepo',
+                description: 'Community-maintained Mihon-compatible manga extensions.',
+                projectUrl: 'https://github.com/marbou92/MHExtensions',
+                catalogueUrl: 'https://raw.githubusercontent.com/marbou92/MHRepo/main/repo.json',
+                catalogueLabel: 'Repository feed',
+              ),
+              const SizedBox(height: 7),
+              _repositoryCard(
+                name: 'Project Nox',
+                description: 'Independent manga extension catalogue and source code.',
+                projectUrl: 'https://github.com/ProjectNox-org/manga-extensoes',
+                catalogueUrl: 'https://raw.githubusercontent.com/ProjectNox-org/manga-extensoes/repo/index.pb',
+                catalogueLabel: 'Protobuf index',
+              ),
+              const SizedBox(height: 7),
+              _repositoryCard(
+                name: 'Keiyoushi',
+                description: 'Optional upstream catalogue; kept as a fallback.',
+                projectUrl: 'https://github.com/keiyoushi/extensions-source',
+                catalogueUrl: 'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb',
+                catalogueLabel: 'Protobuf index',
               ),
             ],
           ),
@@ -227,7 +269,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Catalogue connected. Running Keiyoushi extensions requires the Android Mihon-compatible runtime, which is not installed in this build yet. Extensions are not downloaded or executed here.',
+                    'The links above open each project's source code or published catalogue. Listing a repository does not install or execute its extensions; that still requires a compatible extension runtime.',
                     style: TextStyle(
                         color: _catalogMuted, fontSize: 10, height: 1.45),
                   ),
@@ -237,6 +279,91 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
           ),
       ],
     );
+  }
+
+  Widget _repositoryCard({
+    required String name,
+    required String description,
+    required String projectUrl,
+    required String catalogueUrl,
+    required String catalogueLabel,
+  }) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: _catalogSurface,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: Colors.white.withOpacity(.055)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.source_outlined,
+              color: _catalogLavender, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name,
+                    style: const TextStyle(
+                        fontSize: 11, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text(description,
+                    style: const TextStyle(
+                        color: _catalogMuted, fontSize: 9, height: 1.3)),
+                const SizedBox(height: 5),
+                Wrap(
+                  spacing: 12,
+                  children: [
+                    InkWell(
+                      onTap: () => _openRepositoryUrl(projectUrl),
+                      child: const Text('Source code ↗',
+                          style: TextStyle(
+                              color: _catalogLavender,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                    InkWell(
+                      onTap: () => _openRepositoryUrl(catalogueUrl),
+                      child: Text('$catalogueLabel ↗',
+                          style: const TextStyle(
+                              color: _catalogLavender,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Copy catalogue URL',
+            visualDensity: VisualDensity.compact,
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: catalogueUrl));
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Catalogue URL copied')),
+              );
+            },
+            icon: const Icon(Icons.copy_rounded,
+                color: _catalogMuted, size: 17),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openRepositoryUrl(String value) async {
+    final uri = Uri.tryParse(value);
+    if (uri == null || !await canLaunchUrl(uri)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open this repository link')),
+      );
+      return;
+    }
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   Widget _extensionCard(KeiyoushiExtension extension) {
