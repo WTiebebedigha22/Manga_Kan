@@ -65,9 +65,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
   MangaKanThemeController get themeController => widget.themeController;
   _Destination _destination = _Destination.discover;
   late final TextEditingController _serverController;
-  bool _connected = false;
-  bool _checking = false;
-  String? _connectionMessage;
   late final SuwayomiApi _api;
   late final MangaLibraryStore _libraryStore;
   late final ReadingProgressStore _progressStore;
@@ -75,10 +72,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
   List<DownloadedChapter> _downloads = [];
   final Map<String, String> _downloadActivity = {};
   List<SavedManga> _library = [];
-  List<MangaSource> _sources = [];
-  bool _loadingSources = false;
-  String? _sourceError;
-  final Map<int, List<SourceManga>> _sourceTitles = {};
 
   @override
   void initState() {
@@ -103,46 +96,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
     _api.close();
     _downloadStore.close();
     super.dispose();
-  }
-
-  Future<void> _connect() async {
-    final raw = _serverController.text.trim();
-    if (raw.isEmpty) {
-      setState(() => _connectionMessage = 'Enter your Suwayomi server address.');
-      return;
-    }
-    final normalized = raw.replaceAll(RegExp(r'/+$'), '');
-    final uri = Uri.tryParse(normalized);
-    if (uri == null || !uri.hasAuthority ||
-        (uri.scheme != 'http' && uri.scheme != 'https')) {
-      setState(() => _connectionMessage = 'Use a valid http:// or https:// address.');
-      return;
-    }
-    setState(() {
-      _checking = true;
-      _connectionMessage = null;
-    });
-    try {
-      await _api.checkConnection(normalized);
-      await widget.preferences.setString('server_url', normalized);
-      if (!mounted) return;
-      setState(() {
-        _connected = true;
-        _connectionMessage = 'GraphQL server reachable. Manga_kan is connected.';
-      });
-      await _loadSources();
-      if (!mounted) return;
-      setState(() {
-        _connectionMessage = 'GraphQL server reachable. Manga_kan is connected.';
-      });
-    } catch (_) {
-      setState(() {
-        _connected = false;
-        _connectionMessage = 'Could not reach the server. Check the URL, network and server status.';
-      });
-    } finally {
-      if (mounted) setState(() => _checking = false);
-    }
   }
 
   String get _title => switch (_destination) {
@@ -767,170 +720,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
         ),
       ),
     );
-  }
-
-  Future<void> _loadSources() async {
-    if (_serverController.text.trim().isEmpty) return;
-    setState(() { _loadingSources = true; _sourceError = null; });
-    try {
-      final result = await _api.getSources(_serverController.text.trim());
-      if (!mounted) return;
-      setState(() { _sources = result; });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() { _sourceError = error.toString(); });
-    } finally {
-      if (mounted) setState(() { _loadingSources = false; });
-    }
-  }
-
-  Future<void> _loadPopular(MangaSource source) async {
-    try {
-      final result = await _api.fetchPopularMangaPage(_serverController.text.trim(), source.id);
-      if (!mounted) return;
-      _sourceTitles[source.id] = result.mangas;
-      _openSourceBrowser(source, result.mangas, hasNextPage: result.hasNextPage);
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load titles: $error')));
-    }
-  }
-
-  void _openSourceBrowser(MangaSource source, List<SourceManga> initialTitles, {bool hasNextPage = false}) {
-    final searchController = TextEditingController();
-    var titles = initialTitles;
-    var searching = false;
-    var loadingMore = false;
-    var hasMore = hasNextPage;
-    var page = 1;
-    String? activeSearch;
-    String? searchError;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _surface,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) => SafeArea(
-          child: SizedBox(
-            height: MediaQuery.of(context).size.height * .86,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 12, 12),
-                  child: Row(children: [
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(source.displayName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                      Text('${source.lang.toUpperCase()} · ${titles.length} titles', style: const TextStyle(color: _muted, fontSize: 11)),
-                    ])),
-                    IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
-                  ]),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: TextField(
-                    controller: searchController,
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: 'Search this source',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: IconButton(
-                        tooltip: 'Search',
-                        onPressed: searching ? null : () async {
-                          final term = searchController.text.trim();
-                          if (term.isEmpty) return;
-                          setSheetState(() { searching = true; searchError = null; });
-                          try {
-                            final results = await _api.searchSourceMangaPage(_serverController.text.trim(), source.id, term);
-                            setSheetState(() { titles = results.mangas; hasMore = results.hasNextPage; page = 1; activeSearch = term; });
-                          } catch (error) {
-                            setSheetState(() { searchError = error.toString(); });
-                          } finally {
-                            setSheetState(() { searching = false; });
-                          }
-                        },
-                        icon: const Icon(Icons.arrow_forward_rounded),
-                      ),
-                    ),
-                    onSubmitted: (_) async {
-                      final term = searchController.text.trim();
-                      if (term.isEmpty) return;
-                      setSheetState(() { searching = true; searchError = null; });
-                      try {
-                        final results = await _api.searchSourceMangaPage(_serverController.text.trim(), source.id, term);
-                        setSheetState(() { titles = results.mangas; hasMore = results.hasNextPage; page = 1; activeSearch = term; });
-                      } catch (error) {
-                        setSheetState(() { searchError = error.toString(); });
-                      } finally {
-                        setSheetState(() { searching = false; });
-                      }
-                    },
-                  ),
-                ),
-                if (searching) const LinearProgressIndicator(minHeight: 2),
-                if (searchError != null)
-                  Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8), child: Text(searchError!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
-                Expanded(
-                  child: titles.isEmpty && !searching
-                    ? const Center(child: Text('No titles found. Try another search.', style: TextStyle(color: _muted)))
-                    : ListView.separated(
-                        itemCount: titles.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1, color: Colors.white12),
-                        itemBuilder: (context, index) {
-                          final manga = titles[index];
-                          return ListTile(
-                            title: Text(manga.title),
-                            subtitle: Text(manga.author?.isNotEmpty == true ? manga.author! : 'Author not listed'),
-                            leading: manga.thumbnailUrl == null
-                              ? const CircleAvatar(backgroundColor: _surfaceAlt, child: Icon(Icons.menu_book_outlined, color: _lavender))
-                              : ClipRRect(borderRadius: BorderRadius.circular(7), child: Image.network(
-                                  _absoluteImageUrl(manga.thumbnailUrl!),
-                                  width: 42, height: 58, fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => const Icon(Icons.menu_book_outlined, color: _lavender),
-                                )),
-                            trailing: const Icon(Icons.chevron_right_rounded, color: _muted),
-                            onTap: () => _openMangaDetails(manga),
-                          );
-                        },
-                      ),
-                ),
-                if (hasMore)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: loadingMore || searching ? null : () async {
-                          setSheetState(() { loadingMore = true; searchError = null; });
-                          try {
-                            final nextPage = page + 1;
-                            final result = activeSearch == null
-                                ? await _api.fetchPopularMangaPage(_serverController.text.trim(), source.id, page: nextPage)
-                                : await _api.searchSourceMangaPage(_serverController.text.trim(), source.id, activeSearch!, page: nextPage);
-                            setSheetState(() {
-                              titles = [...titles, ...result.mangas];
-                              page = nextPage;
-                              hasMore = result.hasNextPage;
-                            });
-                          } catch (error) {
-                            setSheetState(() { searchError = error.toString(); });
-                          } finally {
-                            setSheetState(() { loadingMore = false; });
-                          }
-                        },
-                        icon: loadingMore
-                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.expand_more_rounded),
-                        label: Text(loadingMore ? 'Loading…' : 'Load more titles'),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ).whenComplete(searchController.dispose);
   }
 
   String _absoluteImageUrl(String path) {
