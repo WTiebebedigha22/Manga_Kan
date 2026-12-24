@@ -343,9 +343,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
     for (final item in saved) {
       interests.addAll(item.genres.map((genre) => genre.trim()).where((genre) => genre.isNotEmpty));
     }
-    final recommendations = saved.length > 1
-        ? saved.skip(1).take(8).toList()
-        : saved.take(4).toList();
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(18, 10, 18, 36),
@@ -361,7 +358,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
               if (recent.isNotEmpty) ...[
                 const SizedBox(height: 30),
                 _discoverSectionHeader(
-                  'Continue watching', 'Pick up where you left off',
+                  'Recent manga', 'Pick up where you left off',
                   action: 'View history',
                   onAction: () => _showReadingHistory(recent),
                 ),
@@ -422,21 +419,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
                       )).toList(),
                     ),
                   ),
-                if (recommendations.isEmpty)
-                  _recommendationEmpty()
-                else
-                  SizedBox(
-                    height: 222,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: recommendations.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 13),
-                      itemBuilder: (context, index) => _savedPoster(
-                        recommendations[index],
-                        eyebrow: 'BASED ON YOUR LIBRARY',
-                      ),
-                    ),
-                  ),
+                _personalizedRecommendation(saved.first, interests),
               ],
               if (saved.isEmpty && recent.isEmpty) ...[
                 const SizedBox(height: 28),
@@ -562,7 +545,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
       ]);
 
   Widget _recentReadCard(ReadingProgress item) {
-    final progress = item.pageCount <= 0 ? 0.0 : ((item.pageIndex + 1) / item.pageCount).clamp(0.0, 1.0);
+    final progress = item.pageCount <= 0 ? 0.0 : ((item.pageIndex + 1) / item.pageCount).clamp(0.0, 1.0).toDouble();
     return SizedBox(
       width: 255,
       child: Material(
@@ -651,6 +634,51 @@ class _MangaKanShellState extends State<MangaKanShell> {
             Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, height: 1.2)),
           ]),
         ),
+      );
+
+  Widget _personalizedRecommendation(SavedManga anchor, Set<String> interests) =>
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: _surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _lavender.withOpacity(.10)),
+        ),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(11),
+            child: _savedCover(anchor, width: 86, height: 112),
+          ),
+          const SizedBox(width: 14),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('BECAUSE YOU SAVED', style: TextStyle(color: _lavender, fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: 1)),
+              const SizedBox(height: 5),
+              Text(anchor.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 5),
+              Text(
+                interests.isEmpty
+                    ? 'Explore more stories from the same source and build your reading taste profile.'
+                    : 'Your library hints at a taste for ${interests.take(3).join(', ')}. Explore more stories in those worlds.',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: _muted, fontSize: 10, height: 1.4),
+              ),
+              const SizedBox(height: 9),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _destination = _Destination.sources),
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 14),
+                  label: const Text('Discover similar', style: TextStyle(fontSize: 10)),
+                  style: TextButton.styleFrom(foregroundColor: _lavender, padding: EdgeInsets.zero, minimumSize: const Size(0, 28)),
+                ),
+              ),
+            ],
+          )),
+        ]),
       );
 
   Widget _recommendationEmpty() => Container(
