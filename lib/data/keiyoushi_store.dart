@@ -95,6 +95,14 @@ class KeiyoushiStoreClient {
     // Some catalogue mirrors wrap the list in an `extensions` property.
     final wrapped = decoded['extensions'];
     if (wrapped is List) return _parseJsonCatalogue(wrapped, uri, metadata: decoded);
+    final extensionList = decoded['extensionList'];
+    if (extensionList is Map && extensionList['extensions'] is List) {
+      return _parseJsonCatalogue(
+        extensionList['extensions'] as List,
+        uri,
+        metadata: decoded,
+      );
+    }
     final index = decoded['index_v2'] ?? decoded['index'];
     if (index is! String || index.isEmpty) {
       throw const KeiyoushiStoreException('This repo.json has no index_v2/index URL.');
@@ -128,14 +136,26 @@ class KeiyoushiStoreClient {
     for (final raw in entries) {
       if (raw is! Map) continue;
       final item = Map<String, dynamic>.from(raw);
-      final name = item['name']?.toString().trim() ?? '';
-      final packageName = (item['pkg'] ?? item['packageName'] ?? item['package'])
+      final resources = item['resources'] is Map
+          ? Map<String, dynamic>.from(item['resources'] as Map)
+          : <String, dynamic>{};
+      final name = (item['name'] ?? '').toString().trim();
+      final packageName = (item['pkg'] ?? item['packageName'] ??
+              item['package'] ?? item['package_name'])
           ?.toString().trim() ?? '';
       if (name.isEmpty || packageName.isEmpty) continue;
-      final apk = (item['apk'] ?? item['apkUrl'] ?? '').toString().trim();
-      final apkUri = apk.isEmpty
+
+      final rawApk = (item['apk'] ?? item['apkUrl'] ??
+              resources['apkUrl'] ?? resources['apk_url'] ?? '')
+          .toString().trim();
+      final apkUri = rawApk.isEmpty
           ? ''
-          : uri.resolve(apk.contains('/') ? apk : 'apk/$apk').toString();
+          : (Uri.tryParse(rawApk)?.hasScheme == true
+              ? rawApk
+              : uri.resolve(rawApk.contains('/') ? rawApk : 'apk/$rawApk').toString());
+      final icon = (item['icon'] ?? item['iconUrl'] ??
+              resources['iconUrl'] ?? resources['icon_url'] ?? '')
+          .toString();
       final sources = <KeiyoushiSource>[];
       final rawSources = item['sources'];
       if (rawSources is List) {
@@ -150,34 +170,42 @@ class KeiyoushiStoreClient {
             id: id,
             name: (source['name'] ?? '').toString(),
             language: (source['lang'] ?? source['language'] ?? '').toString(),
-            homeUrl: (source['baseUrl'] ?? source['base_url'] ?? source['url'] ?? '').toString(),
+            homeUrl: (source['baseUrl'] ?? source['base_url'] ??
+                    source['homeUrl'] ?? source['url'] ?? '')
+                .toString(),
             message: source['message']?.toString(),
           ));
         }
       }
+      final warning = (item['contentWarning'] ?? item['content_warning'] ?? '')
+          .toString().toUpperCase();
       final nsfwValue = item['nsfw'];
-      final nsfw = nsfwValue == true ||
-          (nsfwValue is num && nsfwValue > 0) ||
-          nsfwValue?.toString() == '1';
+      final contentWarning = warning.contains('NSFW') ||
+              nsfwValue == true ||
+              (nsfwValue is num && nsfwValue > 0) ||
+              nsfwValue?.toString() == '1'
+          ? KeiyoushiContentWarning.nsfw
+          : warning.contains('MIXED')
+              ? KeiyoushiContentWarning.mixed
+              : KeiyoushiContentWarning.safe;
+      final codeValue = item['code'] ?? item['versionCode'] ?? item['version_code'];
       extensions.add(KeiyoushiExtension(
         name: name,
         packageName: packageName,
         apkUrl: apkUri,
-        iconUrl: '',
-        extensionLib: (item['lib'] ?? '').toString(),
-        versionCode: (item['code'] is num)
-            ? (item['code'] as num).toInt()
-            : int.tryParse(item['code']?.toString() ?? '') ?? 0,
-        versionName: (item['version'] ?? '').toString(),
-        contentWarning: nsfw
-            ? KeiyoushiContentWarning.nsfw
-            : KeiyoushiContentWarning.safe,
+        iconUrl: icon,
+        extensionLib: (item['lib'] ?? item['extensionLib'] ?? '').toString(),
+        versionCode: codeValue is num
+            ? codeValue.toInt()
+            : int.tryParse(codeValue?.toString() ?? '') ?? 0,
+        versionName: (item['version'] ?? item['versionName'] ?? '').toString(),
+        contentWarning: contentWarning,
         sources: List.unmodifiable(sources),
       ));
     }
     if (extensions.isEmpty) {
       throw const KeiyoushiStoreException(
-        'JSON catalogue contains no valid extensions (each entry needs name and pkg).',
+        'JSON catalogue contains no valid extensions (expected name and packageName/pkg fields).',
       );
     }
     final meta = metadata?['meta'];
@@ -185,9 +213,14 @@ class KeiyoushiStoreClient {
     final repoName = (metaMap['name'] ?? metadata?['name'])?.toString();
     return KeiyoushiStore(
       name: repoName?.trim().isNotEmpty == true ? repoName!.trim() : uri.host,
-      badgeLabel: repoName?.trim().isNotEmpty == true ? repoName!.trim() : uri.host,
-      signingKey: (metaMap['signingKeyFingerprint'] ?? '').toString(),
-      website: (metaMap['website'] ?? '').toString(),
+      badgeLabel: (metaMap['badgeLabel'] ?? repoName)?.toString() ??
+          (uri.host),
+      signingKey: (metaMap['signingKeyFingerprint'] ?? metaMap['signingKey'] ?? '').toString(),
+      website: (metaMap['website'] ?? metadata?['contact']?['website'] ?? '').toString(),
+      discord: (metadata?['contact'] is Map
+          ? (metadata!['contact'] as Map)['discord']?.toString()
+          : null),
+      iconUrl: (metadata?['iconUrl'] ?? '').toString(),
       indexUrl: uri.toString(),
       extensions: List.unmodifiable(extensions),
     );
@@ -233,29 +266,53 @@ class KeiyoushiStoreClient {
     return _ProtoMessage(response.bodyBytes);
   }
 
-  /// Fetches a repository URL, retrying GitHub-hosted files through jsDelivr
-  /// when raw.githubusercontent.com cannot be resolved or reached.
+  /// Try the original URL first, then GitHub's API host, and finally jsDelivr.
+  /// This avoids making jsDelivr the only fallback when a network blocks its DNS.
   Future<http.Response> _get(Uri uri) async {
     try {
-      return await _client
-          .get(uri, headers: const {
-            'accept': 'application/octet-stream, application/json',
-          })
-          .timeout(const Duration(seconds: 30));
-    } catch (error) {
-      final fallback = _jsDelivrFallback(uri);
-      if (fallback == null) rethrow;
-      try {
-        return await _client
-            .get(fallback, headers: const {
-              'accept': 'application/octet-stream, application/json',
-            })
-            .timeout(const Duration(seconds: 30));
-      } catch (_) {
-        // Preserve the original error so callers can diagnose the failing host.
-        rethrow;
+      return await _client.get(uri, headers: const {
+        'accept': 'application/octet-stream, application/json',
+      }).timeout(const Duration(seconds: 30));
+    } catch (originalError) {
+      final apiFallback = _githubApiFallback(uri);
+      if (apiFallback != null) {
+        try {
+          return await _client.get(apiFallback, headers: const {
+            'accept': 'application/vnd.github.raw',
+            'x-github-api-version': '2022-11-28',
+          }).timeout(const Duration(seconds: 30));
+        } catch (_) {
+          // Try the CDN only after the GitHub API host has also failed.
+        }
       }
+      final cdnFallback = _jsDelivrFallback(uri);
+      if (cdnFallback != null) {
+        try {
+          return await _client.get(cdnFallback, headers: const {
+            'accept': 'application/octet-stream, application/json',
+          }).timeout(const Duration(seconds: 30));
+        } catch (_) {
+          // Keep the first failure; the UI will show which configured host failed.
+        }
+      }
+      rethrow;
     }
+  }
+
+  Uri? _githubApiFallback(Uri uri) {
+    final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
+    if (uri.host != 'raw.githubusercontent.com' || segments.length < 4) {
+      return null;
+    }
+    final owner = segments[0];
+    final repository = segments[1];
+    final branch = segments[2];
+    final path = segments.skip(3).join('/');
+    return Uri.https(
+      'api.github.com',
+      '/repos/$owner/$repository/contents/$path',
+      {'ref': branch},
+    );
   }
 
   Uri? _jsDelivrFallback(Uri uri) {
