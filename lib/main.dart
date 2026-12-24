@@ -335,86 +335,449 @@ class _MangaKanShellState extends State<MangaKanShell> {
   };
 
   Widget _discover() {
+    final recent = _progressStore.loadAll()
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final saved = _library;
+    final hero = saved.isEmpty ? null : saved.first;
+    final interests = <String>{};
+    for (final item in saved) {
+      interests.addAll(item.genres.map((genre) => genre.trim()).where((genre) => genre.isNotEmpty));
+    }
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 36),
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 36),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
+          constraints: const BoxConstraints(maxWidth: 1180),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(28),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
-                  gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF302047), Color(0xFF1B1727), Color(0xFF171321)]),
-                  border: Border.all(color: _lavender.withOpacity(.12)),
+              _discoverHero(hero),
+              const SizedBox(height: 27),
+              _discoverSearch(),
+              if (recent.isNotEmpty) ...[
+                const SizedBox(height: 30),
+                _discoverSectionHeader(
+                  'Recent manga', 'Pick up where you left off',
+                  action: 'View history',
+                  onAction: () => _showReadingHistory(recent),
                 ),
-                child: Stack(
-                  children: [
-                    Positioned(right: 8, top: 0, child: Icon(Icons.auto_stories_rounded, size: 115, color: _lavender.withOpacity(.08))),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('漫画館  /  THE HOUSE OF STORIES', style: TextStyle(color: _lavender, fontSize: 10, letterSpacing: 2, fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 18),
-                        const Text('Every story\nhas a home.', style: TextStyle(fontSize: 34, height: 1.08, fontWeight: FontWeight.w900, letterSpacing: -1.1)),
-                        const SizedBox(height: 12),
-                        const Text('Discover manga, manhwa, manhua and more.', style: TextStyle(color: _muted, fontSize: 13)),
-                        const SizedBox(height: 22),
-                        FilledButton.icon(
-                          onPressed: () => setState(() => _destination = _Destination.sources),
-                          icon: const Icon(Icons.explore_outlined, size: 18),
-                          label: const Text('Explore sources'),
-                          style: FilledButton.styleFrom(backgroundColor: _violet, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14)),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 30),
-              TextField(
-                decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Search titles, authors and genres'),
-                onSubmitted: (_) => setState(() => _destination = _Destination.sources),
-              ),
-              const SizedBox(height: 28),
-              const Text('Make it yours', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 5),
-              const Text('Your reading space, across every screen.', style: TextStyle(color: _muted, fontSize: 12)),
-              const SizedBox(height: 16),
-              LayoutBuilder(builder: (context, box) {
-                final columns = box.maxWidth > 760 ? 3 : (box.maxWidth > 470 ? 2 : 1);
-                final cards = [
-                  _Feature(Icons.library_add_outlined, 'Build your library', 'Collect favourites and keep your reading organised.'),
-                  _Feature(Icons.auto_awesome_outlined, 'Pick up anywhere', 'Keep your reading progress in one place.'),
-                  _Feature(Icons.offline_pin_outlined, 'Read offline', 'Keep chapters ready for when you are away.'),
-                ];
-                return GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, crossAxisSpacing: 12, mainAxisSpacing: 12, mainAxisExtent: 132),
-                  itemCount: cards.length,
-                  itemBuilder: (context, index) => Container(
-                    padding: const EdgeInsets.all(17),
-                    decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(17), border: Border.all(color: Colors.white.withOpacity(.05))),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Icon(cards[index].icon, color: _lavender, size: 22),
-                      const SizedBox(height: 12),
-                      Text(cards[index].title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 4),
-                      Text(cards[index].description, style: const TextStyle(color: _muted, fontSize: 11, height: 1.35)),
-                    ]),
+                const SizedBox(height: 13),
+                SizedBox(
+                  height: 146,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: recent.length > 10 ? 10 : recent.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    itemBuilder: (context, index) => _recentReadCard(recent[index]),
                   ),
-                );
-              }),
-              if (!_connected) ...[
-                const SizedBox(height: 24),
-                _connectPrompt(),
+                ),
               ],
+              if (saved.isNotEmpty) ...[
+                const SizedBox(height: 30),
+                _discoverSectionHeader(
+                  'Your favourites', 'Saved stories, always close',
+                  action: 'See all',
+                  onAction: () => setState(() => _destination = _Destination.library),
+                ),
+                const SizedBox(height: 13),
+                SizedBox(
+                  height: 222,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: saved.length > 12 ? 12 : saved.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 13),
+                    itemBuilder: (context, index) => _savedPoster(saved[index]),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 30),
+              _discoverSectionHeader(
+                'Recommended for you',
+                saved.isEmpty
+                    ? 'Your picks get smarter as you read and save'
+                    : 'Inspired by your saved stories',
+              ),
+              const SizedBox(height: 13),
+              if (saved.isEmpty)
+                _recommendationEmpty()
+              else ...[
+                if (interests.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 13),
+                    child: Wrap(
+                      spacing: 7,
+                      runSpacing: 7,
+                      children: interests.take(8).map((genre) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: _violet.withOpacity(.13),
+                          borderRadius: BorderRadius.circular(30),
+                          border: Border.all(color: _lavender.withOpacity(.12)),
+                        ),
+                        child: Text(genre, style: const TextStyle(color: _lavender, fontSize: 10, fontWeight: FontWeight.w600)),
+                      )).toList(),
+                    ),
+                  ),
+                _personalizedRecommendation(saved.first, interests),
+              ],
+              if (saved.isEmpty && recent.isEmpty) ...[
+                const SizedBox(height: 28),
+                _discoverEmptyStart(),
+              ],
+              const SizedBox(height: 30),
+              _discoverQuickLinks(),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _discoverHero(SavedManga? featured) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(25),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 245),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFF42245E), Color(0xFF24182F), Color(0xFF15121E)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: Stack(
+          children: [
+            if (featured?.thumbnailUrl != null)
+              Positioned.fill(
+                child: Opacity(
+                  opacity: .24,
+                  child: _savedCover(featured!, fit: BoxFit.cover, width: double.infinity, height: 270),
+                ),
+              ),
+            Positioned(right: -22, top: -28, child: Icon(Icons.auto_stories_rounded, size: 190, color: _lavender.withOpacity(.07))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(23, 23, 23, 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    const Icon(Icons.bolt_rounded, color: Color(0xFFFFA45C), size: 16),
+                    const SizedBox(width: 6),
+                    const Text('YOUR NEXT OBSESSION STARTS HERE', style: TextStyle(color: _lavender, fontSize: 9, letterSpacing: 1.45, fontWeight: FontWeight.w800)),
+                  ]),
+                  const SizedBox(height: 23),
+                  Text(
+                    featured == null ? 'Stories worth\nstaying up for.' : featured.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 30, height: 1.04, fontWeight: FontWeight.w900, letterSpacing: -.8),
+                  ),
+                  const SizedBox(height: 9),
+                  Text(
+                    featured == null
+                        ? 'Explore manga, manhwa and manhua. Find the story you will love next.'
+                        : (featured.description?.trim().isNotEmpty == true ? featured.description! : 'A story from your personal collection. Jump back in or discover more like it.'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Color(0xFFD2C8DE), fontSize: 11, height: 1.4),
+                  ),
+                  const SizedBox(height: 18),
+                  Wrap(spacing: 9, runSpacing: 8, children: [
+                    FilledButton.icon(
+                      onPressed: featured == null
+                          ? () => setState(() => _destination = _Destination.sources)
+                          : () {
+                              _serverController.text = featured.serverUrl;
+                              _openMangaDetails(featured.toSourceManga());
+                            },
+                      icon: Icon(featured == null ? Icons.explore_rounded : Icons.play_arrow_rounded, size: 17),
+                      label: Text(featured == null ? 'Explore stories' : 'View story'),
+                      style: FilledButton.styleFrom(backgroundColor: _violet, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12)),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => setState(() => _destination = _Destination.library),
+                      icon: const Icon(Icons.bookmark_border_rounded, size: 16),
+                      label: const Text('My library'),
+                      style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: BorderSide(color: Colors.white.withOpacity(.24))),
+                    ),
+                  ]),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _discoverSearch() => TextField(
+    decoration: InputDecoration(
+      prefixIcon: const Icon(Icons.search_rounded),
+      hintText: 'Search manga, manhwa, authors…',
+      filled: true,
+      fillColor: _surface,
+      suffixIcon: IconButton(
+        tooltip: 'Browse sources',
+        onPressed: () => setState(() => _destination = _Destination.sources),
+        icon: const Icon(Icons.tune_rounded),
+      ),
+    ),
+    onSubmitted: (query) {
+      if (query.trim().isNotEmpty) {
+        setState(() => _destination = _Destination.sources);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Choose a source to search its catalogue.')),
+        );
+      }
+    },
+  );
+
+  Widget _discoverSectionHeader(String title, String subtitle, {String? action, VoidCallback? onAction}) =>
+      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: -.35)),
+          const SizedBox(height: 3),
+          Text(subtitle, style: const TextStyle(color: _muted, fontSize: 10)),
+        ])),
+        if (action != null)
+          TextButton(onPressed: onAction, child: Text(action, style: const TextStyle(color: _lavender, fontSize: 11))),
+      ]);
+
+  Widget _recentReadCard(ReadingProgress item) {
+    final progress = item.pageCount <= 0 ? 0.0 : ((item.pageIndex + 1) / item.pageCount).clamp(0.0, 1.0).toDouble();
+    return SizedBox(
+      width: 255,
+      child: Material(
+        color: _surface,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _resumeReading(item),
+          child: Padding(
+            padding: const EdgeInsets.all(13),
+            child: Row(children: [
+              Container(
+                width: 76,
+                height: 112,
+                decoration: BoxDecoration(
+                  color: _surfaceAlt,
+                  borderRadius: BorderRadius.circular(10),
+                  gradient: const LinearGradient(colors: [Color(0xFF4B3268), Color(0xFF211B2D)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                ),
+                child: const Icon(Icons.menu_book_rounded, size: 31, color: _lavender),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                Text(item.mangaTitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                const SizedBox(height: 5),
+                Text(item.chapterName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _muted, fontSize: 10)),
+                const SizedBox(height: 12),
+                ClipRRect(borderRadius: BorderRadius.circular(5), child: LinearProgressIndicator(value: progress, minHeight: 4, backgroundColor: Colors.white12, valueColor: const AlwaysStoppedAnimation(_violet))),
+                const SizedBox(height: 5),
+                Text('Page ${item.pageIndex + 1} of ${item.pageCount}', style: const TextStyle(color: _muted, fontSize: 9)),
+                const SizedBox(height: 5),
+                const Row(children: [Icon(Icons.play_circle_fill_rounded, size: 14, color: _lavender), SizedBox(width: 4), Text('RESUME', style: TextStyle(color: _lavender, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: .8))]),
+              ])),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _savedCover(SavedManga item, {BoxFit fit = BoxFit.cover, double width = 118, double height = 156}) {
+    final raw = item.thumbnailUrl;
+    final url = raw == null ? null : raw.startsWith('http')
+        ? raw
+        : '${item.serverUrl}${raw.startsWith('/') ? '' : '/'}$raw';
+    if (url == null || url.isEmpty) {
+      return Container(
+        width: width, height: height,
+        decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF4B3268), Color(0xFF211B2D)], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+        child: const Icon(Icons.auto_stories_rounded, color: _lavender, size: 32),
+      );
+    }
+    return Image.network(
+      url, width: width, height: height, fit: fit,
+      errorBuilder: (_, __, ___) => Container(
+        width: width, height: height, color: _surfaceAlt,
+        child: const Icon(Icons.broken_image_outlined, color: _lavender, size: 28),
+      ),
+    );
+  }
+
+  Widget _savedPoster(SavedManga item, {String eyebrow = 'SAVED FOR LATER'}) =>
+      SizedBox(
+        width: 126,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(13),
+          onTap: () {
+            _serverController.text = item.serverUrl;
+            _openMangaDetails(item.toSourceManga());
+          },
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ClipRRect(borderRadius: BorderRadius.circular(11), child: Stack(children: [
+              _savedCover(item, width: 126, height: 160),
+              Positioned(left: 7, top: 7, child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                decoration: BoxDecoration(color: Colors.black.withOpacity(.72), borderRadius: BorderRadius.circular(5)),
+                child: Text(eyebrow, style: const TextStyle(fontSize: 6, letterSpacing: .5, fontWeight: FontWeight.w800)),
+              )),
+              Positioned(right: 6, top: 6, child: Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(color: Colors.black.withOpacity(.68), shape: BoxShape.circle),
+                child: const Icon(Icons.bookmark_rounded, color: _lavender, size: 13),
+              )),
+            ])),
+            const SizedBox(height: 8),
+            Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, height: 1.2)),
+          ]),
+        ),
+      );
+
+  Widget _personalizedRecommendation(SavedManga anchor, Set<String> interests) =>
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: _surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _lavender.withOpacity(.10)),
+        ),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(11),
+            child: _savedCover(anchor, width: 86, height: 112),
+          ),
+          const SizedBox(width: 14),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('BECAUSE YOU SAVED', style: TextStyle(color: _lavender, fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: 1)),
+              const SizedBox(height: 5),
+              Text(anchor.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 5),
+              Text(
+                interests.isEmpty
+                    ? 'Explore more stories from the same source and build your reading taste profile.'
+                    : 'Your library hints at a taste for ${interests.take(3).join(', ')}. Explore more stories in those worlds.',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: _muted, fontSize: 10, height: 1.4),
+              ),
+              const SizedBox(height: 9),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _destination = _Destination.sources),
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 14),
+                  label: const Text('Discover similar', style: TextStyle(fontSize: 10)),
+                  style: TextButton.styleFrom(foregroundColor: _lavender, padding: EdgeInsets.zero, minimumSize: const Size(0, 28)),
+                ),
+              ),
+            ],
+          )),
+        ]),
+      );
+
+  Widget _recommendationEmpty() => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(17), border: Border.all(color: Colors.white.withOpacity(.05))),
+    child: Row(children: [
+      const Icon(Icons.auto_awesome_rounded, color: _lavender, size: 27),
+      const SizedBox(width: 13),
+      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Your taste, your recommendations', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+        SizedBox(height: 4),
+        Text('Save a few stories and Manga_kan can start shaping picks around your interests.', style: TextStyle(color: _muted, fontSize: 10, height: 1.4)),
+      ])),
+      IconButton(onPressed: () => setState(() => _destination = _Destination.sources), icon: const Icon(Icons.arrow_forward_rounded, color: _lavender)),
+    ]),
+  );
+
+  Widget _discoverEmptyStart() => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(19),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(18),
+      gradient: const LinearGradient(colors: [Color(0xFF2D203E), Color(0xFF1A1623)]),
+    ),
+    child: Row(children: [
+      const Icon(Icons.auto_awesome_rounded, color: _lavender, size: 30),
+      const SizedBox(width: 13),
+      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('A fresh world of stories awaits', style: TextStyle(fontWeight: FontWeight.w800)),
+        SizedBox(height: 4),
+        Text('Browse a catalogue and save your first favourite to personalise this page.', style: TextStyle(color: _muted, fontSize: 10, height: 1.4)),
+      ])),
+      FilledButton(onPressed: () => setState(() => _destination = _Destination.sources), child: const Text('Browse')),
+    ]),
+  );
+
+  Widget _discoverQuickLinks() => Wrap(spacing: 9, runSpacing: 9, children: [
+    _quickLink(Icons.collections_bookmark_outlined, 'Library', () => setState(() => _destination = _Destination.library)),
+    _quickLink(Icons.travel_explore_rounded, 'Sources', () => setState(() => _destination = _Destination.sources)),
+    _quickLink(Icons.download_for_offline_outlined, 'Downloads', () => setState(() => _destination = _Destination.downloads)),
+  ]);
+
+  Widget _quickLink(IconData icon, String label, VoidCallback onTap) => ActionChip(
+    avatar: Icon(icon, size: 15, color: _lavender),
+    label: Text(label, style: const TextStyle(fontSize: 10)),
+    onPressed: onTap,
+    backgroundColor: _surface,
+    side: BorderSide(color: Colors.white.withOpacity(.06)),
+  );
+
+  Future<void> _resumeReading(ReadingProgress item) async {
+    if (item.serverUrl.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This reading entry has no source server saved yet.')),
+      );
+      return;
+    }
+    _serverController.text = item.serverUrl;
+    final chapter = MangaChapter(
+      id: item.chapterId,
+      name: item.chapterName,
+      chapterNumber: 0,
+      pageCount: item.pageCount,
+    );
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => MangaReaderPage(
+        api: _api,
+        serverUrl: item.serverUrl,
+        chapter: chapter,
+        progressStore: _progressStore,
+        mangaTitle: item.mangaTitle,
+      ),
+    ));
+  }
+
+  void _showReadingHistory(List<ReadingProgress> items) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _surface,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * .72,
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(children: [
+                const Expanded(child: Text('Reading history', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                IconButton(onPressed: () => Navigator.pop(sheetContext), icon: const Icon(Icons.close)),
+              ]),
+            ),
+            Expanded(child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+              itemCount: items.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (_, index) => _recentReadCard(items[index]),
+            )),
+          ]),
         ),
       ),
     );
