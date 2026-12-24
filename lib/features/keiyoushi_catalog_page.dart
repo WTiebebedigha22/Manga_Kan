@@ -269,7 +269,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'The links above open each project's source code or published catalogue. Listing a repository does not install or execute its extensions; that still requires a compatible extension runtime.',
+                    "The links above open each project's source code or published catalogue. Listing a repository does not install or execute its extensions; that still requires a compatible extension runtime.",
                     style: TextStyle(
                         color: _catalogMuted, fontSize: 10, height: 1.45),
                   ),
