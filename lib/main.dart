@@ -666,6 +666,9 @@ class _MangaKanShellState extends State<MangaKanShell> {
     }
     return Image.network(
       url, width: width, height: height, fit: fit,
+      cacheWidth: (width * MediaQuery.devicePixelRatioOf(context)).round(),
+      cacheHeight: (height * MediaQuery.devicePixelRatioOf(context)).round(),
+      filterQuality: FilterQuality.low,
       errorBuilder: (_, __, ___) => Container(
         width: width, height: height, color: _surfaceAlt,
         child: const Icon(Icons.broken_image_outlined, color: _lavender, size: 28),
@@ -903,7 +906,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
                     children: [
                       if (item.thumbnailUrl != null)
                         Center(child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(
-                          _absoluteImageUrl(item.thumbnailUrl!), height: 190, fit: BoxFit.contain,
+                          _absoluteImageUrl(item.thumbnailUrl!), height: 190, cacheWidth: 570, fit: BoxFit.contain,
                           errorBuilder: (_, __, ___) => const SizedBox(height: 60, child: Icon(Icons.menu_book, color: _lavender)),
                         ))),
                       const SizedBox(height: 12),
@@ -1168,6 +1171,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
                       : '${item.serverUrl}${item.thumbnailUrl!.startsWith('/') ? '' : '/'}${item.thumbnailUrl}',
                     width: 44,
                     height: 58,
+                    cacheWidth: 132,
+                    cacheHeight: 174,
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => const Icon(Icons.menu_book_outlined, color: _lavender),
                   ),
