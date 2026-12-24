@@ -2,27 +2,30 @@
 
 ## Product boundary
 
-Manga_kan is an independent Flutter application. Its backend is external: it connects to a separately maintained, compatible Suwayomi server. No Suwayomi server source code is copied into this repository.
+Manga_kan is a standalone Flutter application. It must discover and read manga directly from supported online sources. A separately installed Suwayomi server is **not** required, and users must never be asked to enter a server URL or port for normal browsing.
 
-## Components
+## Direct-source architecture
 
-- **Flutter client**: presentation, navigation, preferences, reader experience, local caching and platform integrations.
-- **Compatible server**: source execution, catalog operations, server-side downloads and APIs; deployed and versioned independently.
-- **Integration layer** (to be implemented): typed API client, connection/authentication management, domain repositories, pagination, error mapping and sync orchestration.
+- **Flutter client**: presentation, navigation, reader, local library, downloads and platform integration.
+- **Source adapter API**: a typed Dart contract for popular titles, search, details, chapter feeds and page resolution.
+- **Source registry**: discovers and registers first-party adapters and future compatible native source packages.
+- **Network layer**: per-source HTTP headers, timeouts, rate-limit handling, retry policy, cookie/session isolation and safe URL validation.
+- **Local services**: cache, download queue, reading progress, storage management and optional tracking.
+
+The first native adapter is MangaDex, using its public REST API. More adapters can be added independently behind `MangaSourceAdapter`.
+
+## Extension compatibility
+
+Suwayomi executes Mihon/Tachiyomi Android extensions in a JVM/Android-compatibility runtime and exposes its own GraphQL API. Those APK/JAR extensions are not Dart plugins and cannot be executed directly by Flutter on every target platform. Manga_kan therefore uses native Dart adapters for cross-platform sources. A future Android-only compatibility runtime may be evaluated separately, but it must not become a required server or break iOS/desktop builds.
+
+Do not download or execute arbitrary extension code without explicit user consent, signature/integrity checks, sandboxing and license review. Source adapters must respect source terms, access controls and applicable law.
 
 ## Platform strategy
 
-- Compact layouts use bottom navigation and touch-first controls.
-- Wide layouts use a persistent sidebar, keyboard-friendly controls and larger content grids.
-- Reader gestures and keyboard shortcuts should be platform-aware.
-- File access, notifications, background tasks and secure credential storage belong behind platform services.
-
-## Current implementation boundary
-
-Implemented: responsive dark-first Flutter shell; persistent server URL preference; Suwayomi reachability check and GraphQL integration for installed sources, popular titles, source search, manga details, chapter metadata and chapter pages; initial vertical and paged online reader with zoom; persistent local library; per-server, per-chapter reading progress restoration in paged and vertical modes, and basic offline chapter downloads stored in the application documents directory with local-file reading.
-
-In progress / not yet implemented: robust paginated catalogue browsing, full authentication/session handling, download cancellation/resume, robust queue management and storage controls, advanced reader settings (including gesture controls and keyboard navigation), library history/categories, sync, and production packaging/signing.
+- Android, iOS, Windows, macOS and Linux share the same adapter contract.
+- Platform-specific networking, cookies, secure storage, downloads and background work stay behind services.
+- No user-configured localhost address or exposed port is part of the direct-source experience.
 
 ## Security and licensing
 
-Use HTTPS for remote server connections. Do not store credentials in plain preferences. Preserve applicable third-party notices and review all dependency, extension and source terms before release. This repository is separate from the Suwayomi server and does not include its code.
+Use HTTPS for remote sources. Validate remote URLs and redirects, isolate source cookies, avoid storing credentials in plain preferences, preserve third-party notices and review each source's terms before release. Do not bundle copyrighted manga or bypass publisher/source access controls.
