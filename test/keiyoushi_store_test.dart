@@ -47,7 +47,6 @@ void main() {
   });
 }
 List<int> _tag(int field, int wire) => _varint((field << 3) | wire);
-List<int> _varintField(int field, int value) => [..._tag(field, 0), ..._varint(value)];
 List<int> _stringField(int field, String value) => _bytesField(field, utf8.encode(value));
 List<int> _messageField(int field, List<int> value) => _bytesField(field, value);
 List<int> _bytesField(int field, List<int> value) => [..._tag(field, 2), ..._varint(value.length), ...value];
