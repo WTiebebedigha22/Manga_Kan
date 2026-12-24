@@ -42,20 +42,20 @@ void main() {
   });
 
 
-  test('retries raw.githubusercontent.com through jsDelivr on DNS failure', () async {
-    final index = _message([
-      _stringField(1, 'Fallback Store'),
-      _messageField(4, _message([])),
-      _messageField(101, _message([])),
-    ]);
+  test('uses GitHub API when raw.githubusercontent.com DNS fails', () async {
     final client = KeiyoushiStoreClient(client: MockClient((request) async {
       if (request.url.host == 'raw.githubusercontent.com') {
         throw const SocketException('Failed host lookup');
       }
-      expect(request.url.host, 'cdn.jsdelivr.net');
+      expect(request.url.host, 'api.github.com');
       expect(request.url.path,
-          '/gh/ProjectNox-org/manga-extensoes@repo/index.pb');
-      return http.Response.bytes(index, 200);
+          '/repos/ProjectNox-org/manga-extensoes/contents/index.pb');
+      expect(request.url.queryParameters['ref'], 'repo');
+      return http.Response.bytes(_message([
+        _stringField(1, 'Fallback Store'),
+        _messageField(4, _message([])),
+        _messageField(101, _message([])),
+      ]), 200);
     }));
     addTearDown(client.close);
     final store = await client.fetchRepository(
@@ -115,6 +115,49 @@ void main() {
     expect(store.name, 'Mirror');
     expect(store.extensions.single.contentWarning, KeiyoushiContentWarning.nsfw);
     expect(store.extensions.single.apkUrl, 'https://example.org/apk/a.apk');
+  });
+
+
+  test('loads the real Mihon extensionList JSON structure', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((request) async =>
+      http.Response(jsonEncode({
+        'name': 'Keiyoushi',
+        'badgeLabel': 'KEI',
+        'signingKey': 'fingerprint',
+        'contact': {'website': 'https://keiyoushi.github.io'},
+        'extensionList': {'extensions': [{
+          'name': 'AchyManga',
+          'packageName': 'eu.kanade.tachiyomi.extension.all.achymanga',
+          'resources': {
+            'apkUrl': 'https://github.com/example/releases/download/app.apk',
+            'iconUrl': 'https://example.org/icon.png'
+          },
+          'extensionLib': '1.6',
+          'versionCode': '106001',
+          'versionName': '1.6.1',
+          'contentWarning': 'CONTENT_WARNING_MIXED',
+          'sources': [{
+            'id': '9124545289113350724',
+            'name': 'AchyManga',
+            'language': 'en',
+            'homeUrl': 'https://achymanga.online'
+          }]
+        }]}
+      }), 200)));
+    addTearDown(client.close);
+    final store = await client.fetchRepository(
+      'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json',
+    );
+    expect(store.name, 'Keiyoushi');
+    expect(store.extensions, hasLength(1));
+    final extension = store.extensions.single;
+    expect(extension.packageName, 'eu.kanade.tachiyomi.extension.all.achymanga');
+    expect(extension.apkUrl, 'https://github.com/example/releases/download/app.apk');
+    expect(extension.iconUrl, 'https://example.org/icon.png');
+    expect(extension.versionCode, 106001);
+    expect(extension.contentWarning, KeiyoushiContentWarning.mixed);
+    expect(extension.sources.single.id, 9124545289113350724);
+    expect(extension.sources.single.homeUrl, 'https://achymanga.online');
   });
 
   test('rejects non-HTTPS repository URLs', () async {
