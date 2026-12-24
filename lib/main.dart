@@ -234,7 +234,9 @@ class _MangaKanShellState extends State<MangaKanShell> {
     return LayoutBuilder(builder: (context, constraints) {
       final desktop = constraints.maxWidth >= 850;
       final content = _buildContent();
+      final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
       return Scaffold(
+        resizeToAvoidBottomInset: true,
         body: SafeArea(
           child: Row(
             children: [
@@ -255,7 +257,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
             ],
           ),
         ),
-        bottomNavigationBar: desktop ? null : _mobileNavigation(),
+        bottomNavigationBar: desktop || keyboardVisible ? null : _mobileNavigation(),
       );
     });
   }
@@ -574,6 +576,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
   }
 
   Widget _discoverSearch() => TextField(
+    textInputAction: TextInputAction.search,
+    scrollPadding: const EdgeInsets.only(bottom: 180),
     decoration: InputDecoration(
       prefixIcon: const Icon(Icons.search_rounded),
       hintText: 'Search manga, manhwa, authors…',
@@ -589,7 +593,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
       if (query.trim().isNotEmpty) {
         setState(() => _destination = _Destination.sources);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Choose a source to search its catalogue.')),
+          SnackBar(behavior: SnackBarBehavior.floating, content: Text('Search "$query" in a connected manga source.')),
         );
       }
     },
@@ -978,7 +982,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
         _downloadActivity.remove(key);
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${result.mangaTitle} · ${result.chapterName} saved for offline reading.')),
+        SnackBar(behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 5), content: Text('${result.mangaTitle} · ${result.chapterName} saved for offline reading.'), action: SnackBarAction(label: 'OPEN', onPressed: () => setState(() => _destination = _Destination.downloads))),
       );
     } catch (error) {
       if (!mounted) return;
@@ -1014,7 +1018,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
         _downloadActivity.remove(key);
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${result.mangaTitle} · ${result.chapterName} downloaded.')),
+        SnackBar(behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 5), content: Text('${result.mangaTitle} · ${result.chapterName} downloaded.'), action: SnackBarAction(label: 'OPEN', onPressed: () => setState(() => _destination = _Destination.downloads))),
       );
     } catch (error) {
       if (!mounted) return;
@@ -1114,12 +1118,21 @@ class _MangaKanShellState extends State<MangaKanShell> {
     final updated = await _libraryStore.save(saved);
     if (!mounted) return;
     setState(() => _library = updated);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      content: Text('${manga.title} added to your library.'),
+      action: SnackBarAction(label: 'VIEW', onPressed: () => setState(() => _destination = _Destination.library)),
+    ));
   }
 
   Future<void> _removeFromLibrary(SavedManga manga) async {
     final updated = await _libraryStore.remove(manga);
     if (!mounted) return;
     setState(() => _library = updated);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      content: Text('${manga.title} removed from your library.'),
+    ));
   }
 
   bool _isSaved(SourceManga manga) => _library.any(
