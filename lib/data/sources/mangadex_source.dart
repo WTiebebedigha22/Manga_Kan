@@ -17,7 +17,7 @@ class MangaDexSource extends JsonMangaSourceAdapter {
   @override
   Uri get baseUri => Uri.https('api.mangadex.org', '/');
 
-  Uri _mangaUri(Map<String, String> query) =>
+  Uri _mangaUri(Map<String, dynamic> query) =>
       Uri.https('api.mangadex.org', '/manga', query);
 
   @override
@@ -49,8 +49,7 @@ class MangaDexSource extends JsonMangaSourceAdapter {
       'order[relevance]': 'desc',
       'includes[]': 'cover_art',
       'availableTranslatedLanguage[]': 'en',
-      'contentRating[]': 'safe',
-      'contentRating[]': 'suggestive',
+      'contentRating[]': ['safe', 'suggestive'],
     }));
     return _parsePage(json);
   }
