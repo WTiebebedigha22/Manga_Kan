@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -38,6 +39,29 @@ void main() {
     addTearDown(client.close);
     final store = await client.fetchRepository('https://example.org/index.pb');
     expect(store.name, 'Direct');
+  });
+
+
+  test('retries raw.githubusercontent.com through jsDelivr on DNS failure', () async {
+    final index = _message([
+      _stringField(1, 'Fallback Store'),
+      _messageField(4, _message([])),
+      _messageField(101, _message([])),
+    ]);
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      if (request.url.host == 'raw.githubusercontent.com') {
+        throw const SocketException('Failed host lookup');
+      }
+      expect(request.url.host, 'cdn.jsdelivr.net');
+      expect(request.url.path,
+          '/gh/ProjectNox-org/manga-extensoes@repo/index.pb');
+      return http.Response.bytes(index, 200);
+    }));
+    addTearDown(client.close);
+    final store = await client.fetchRepository(
+      'https://raw.githubusercontent.com/ProjectNox-org/manga-extensoes/repo/index.pb',
+    );
+    expect(store.name, 'Fallback Store');
   });
 
   test('rejects non-HTTPS repository URLs', () async {
