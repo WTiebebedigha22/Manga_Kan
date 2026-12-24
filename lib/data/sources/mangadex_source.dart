@@ -1,6 +1,4 @@
-import 'package:http/http.dart' as http;
-
-import 'manga_source.dart';
+import '../manga_source.dart';
 
 /// MangaDex adapter using its public REST API. This is the first native
 /// source; additional adapters can be registered without a Suwayomi server.
