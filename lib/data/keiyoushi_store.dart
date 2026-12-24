@@ -75,8 +75,18 @@ class KeiyoushiStoreClient {
       throw KeiyoushiStoreException('Repository returned HTTP ${response.statusCode}.');
     }
     final body = utf8.decode(response.bodyBytes, allowMalformed: true);
-    final decoded = jsonDecode(body);
+    dynamic decoded;
+    try { decoded = jsonDecode(body); } catch (_) {
+      // Mihon users may paste an index.pb URL directly instead of repo.json.
+      if (uri.path.toLowerCase().endsWith('.pb')) {
+        return fetch(indexUrl: uri.toString());
+      }
+      throw const KeiyoushiStoreException('URL is neither a valid repo.json nor an index.pb catalogue.');
+    }
     if (decoded is! Map<String, dynamic>) {
+      if (uri.path.toLowerCase().endsWith('.pb')) {
+        return fetch(indexUrl: uri.toString());
+      }
       throw const KeiyoushiStoreException('Repository descriptor must be a JSON object.');
     }
     final index = decoded['index_v2'] ?? decoded['index'];
