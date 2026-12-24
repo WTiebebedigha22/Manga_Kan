@@ -65,6 +65,51 @@ void main() {
   });
 
 
+  test('uses GitHub API for the github.com/raw URL saved in the app', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      if (request.url.host == 'github.com') {
+        throw const SocketException('raw host unavailable');
+      }
+      expect(request.url.host, 'api.github.com');
+      expect(request.url.path,
+          '/repos/keiyoushi/extensions/contents/index.pb');
+      expect(request.url.queryParameters['ref'], 'repo');
+      return http.Response.bytes(_message([
+        _stringField(1, 'Keiyoushi API Store'),
+        _messageField(4, _message([])),
+        _messageField(101, _message([])),
+      ]), 200);
+    }));
+    addTearDown(client.close);
+
+    final store = await client.fetchRepository(
+      'https://github.com/keiyoushi/extensions/raw/repo/index.pb',
+    );
+    expect(store.name, 'Keiyoushi API Store');
+  });
+
+  test('reports original and API errors without trying jsDelivr', () async {
+    final attemptedHosts = <String>[];
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      attemptedHosts.add(request.url.host);
+      throw SocketException('DNS failed for ${request.url.host}');
+    }));
+    addTearDown(client.close);
+
+    await expectLater(
+      client.fetchRepository(
+        'https://github.com/keiyoushi/extensions/raw/repo/index.pb',
+      ),
+      throwsA(
+        isA<KeiyoushiStoreException>()
+            .having((error) => error.message, 'message',
+                allOf(contains('github.com'), contains('api.github.com'),
+                    isNot(contains('cdn.jsdelivr.net')))),
+      ),
+    );
+    expect(attemptedHosts, ['github.com', 'api.github.com']);
+  });
+
   test('loads a direct Mihon index.json catalogue', () async {
     final client = KeiyoushiStoreClient(client: MockClient((request) async {
       expect(request.url.path, '/repo/index.json');
