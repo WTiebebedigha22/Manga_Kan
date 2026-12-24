@@ -46,7 +46,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Keiyoushi extensions'), findsOneWidget);
+    expect(find.text('Manga sources'), findsOneWidget);
+    expect(find.text('MHExtensions · MHRepo'), findsOneWidget);
+    expect(find.text('Project Nox'), findsOneWidget);
+    expect(find.text('Source code ↗'), findsNWidgets(3));
     expect(find.text('1 of 1 extensions'), findsOneWidget);
     expect(find.text('Example Extension'), findsOneWidget);
     expect(find.textContaining('Catalogue connected.'), findsOneWidget);
