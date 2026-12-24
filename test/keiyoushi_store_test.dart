@@ -247,6 +247,26 @@ void main() {
     expect(extension.sources.single.homeUrl, 'https://achymanga.online');
   });
 
+
+  test('decompresses the gzip-compressed Keiyoushi index.pb catalogue', () async {
+    final index = gzip.encode(_message([
+      _stringField(1, 'Compressed Keiyoushi'),
+      _stringField(2, 'KEI'),
+      _messageField(4, _message([])),
+      _messageField(101, _message([])),
+    ]));
+    expect(index.take(2).toList(), [0x1f, 0x8b]);
+    final client = KeiyoushiStoreClient(client: MockClient((_) async =>
+      http.Response.bytes(index, 200)));
+    addTearDown(client.close);
+
+    final store = await client.fetchRepository(
+      'https://example.org/index.pb',
+    );
+    expect(store.name, 'Compressed Keiyoushi');
+    expect(store.badgeLabel, 'KEI');
+  });
+
   test('rejects non-HTTPS repository URLs', () async {
     final client = KeiyoushiStoreClient(client: MockClient((_) async => http.Response('', 200)));
     addTearDown(client.close);
