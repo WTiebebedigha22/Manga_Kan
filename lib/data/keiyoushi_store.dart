@@ -266,84 +266,69 @@ class KeiyoushiStoreClient {
     return _ProtoMessage(response.bodyBytes);
   }
 
-  /// Try the original URL first, then GitHub's API host, and finally jsDelivr.
-  /// This avoids making jsDelivr the only fallback when a network blocks its DNS.
+  /// Try the configured URL, then GitHub's API. Do not silently route
+  /// requests through jsDelivr: that hid the useful failure on affected devices.
   Future<http.Response> _get(Uri uri) async {
+    Object originalError;
     try {
       return await _client.get(uri, headers: const {
         'accept': 'application/octet-stream, application/json',
       }).timeout(const Duration(seconds: 30));
-    } catch (originalError) {
-      final apiFallback = _githubApiFallback(uri);
-      if (apiFallback != null) {
-        try {
-          return await _client.get(apiFallback, headers: const {
-            'accept': 'application/vnd.github.raw',
-            'x-github-api-version': '2022-11-28',
-          }).timeout(const Duration(seconds: 30));
-        } catch (_) {
-          // Try the CDN only after the GitHub API host has also failed.
-        }
-      }
-      final cdnFallback = _jsDelivrFallback(uri);
-      if (cdnFallback != null) {
-        try {
-          return await _client.get(cdnFallback, headers: const {
-            'accept': 'application/octet-stream, application/json',
-          }).timeout(const Duration(seconds: 30));
-        } catch (_) {
-          // Keep the first failure; the UI will show which configured host failed.
-        }
-      }
-      rethrow;
+    } catch (error) {
+      originalError = error;
+    }
+
+    final apiFallback = _githubApiFallback(uri);
+    if (apiFallback == null) {
+      throw KeiyoushiStoreException(
+        'Could not load repository from ${uri.host}: $originalError',
+      );
+    }
+
+    try {
+      return await _client.get(apiFallback, headers: const {
+        'accept': 'application/vnd.github.raw',
+        'x-github-api-version': '2022-11-28',
+      }).timeout(const Duration(seconds: 30));
+    } catch (apiError) {
+      throw KeiyoushiStoreException(
+        'Repository request failed. Original host (${uri.host}): '
+        '$originalError. GitHub API (api.github.com): $apiError',
+      );
     }
   }
 
   Uri? _githubApiFallback(Uri uri) {
     final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
-    if (uri.host != 'raw.githubusercontent.com' || segments.length < 4) {
+    String? owner;
+    String? repository;
+    String? branch;
+    String? path;
+
+    if (uri.host == 'raw.githubusercontent.com' && segments.length >= 4) {
+      owner = segments[0];
+      repository = segments[1];
+      branch = segments[2];
+      path = segments.skip(3).join('/');
+    } else if (uri.host == 'github.com' &&
+        segments.length >= 5 &&
+        segments[2] == 'raw') {
+      // Supports the exact /owner/repo/raw/branch/path URL used in the app.
+      owner = segments[0];
+      repository = segments[1];
+      branch = segments[3];
+      path = segments.skip(4).join('/');
+    }
+
+    if (owner == null || repository == null || branch == null ||
+        path == null || path.isEmpty) {
       return null;
     }
-    final owner = segments[0];
-    final repository = segments[1];
-    final branch = segments[2];
-    final path = segments.skip(3).join('/');
     return Uri.https(
       'api.github.com',
       '/repos/$owner/$repository/contents/$path',
       {'ref': branch},
     );
-  }
-
-  Uri? _jsDelivrFallback(Uri uri) {
-    final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
-    if (uri.host == 'raw.githubusercontent.com' && segments.length >= 4) {
-      final owner = segments[0];
-      final repository = segments[1];
-      final branch = segments[2];
-      final path = segments.skip(3).join('/');
-      return Uri.https(
-        'cdn.jsdelivr.net',
-        '/gh/$owner/$repository@$branch/$path',
-        uri.queryParameters.isEmpty ? null : uri.queryParameters,
-      );
-    }
-
-    // GitHub's /owner/repo/raw/branch/path URLs may redirect to raw.githubusercontent.com.
-    if (uri.host == 'github.com' &&
-        segments.length >= 5 &&
-        segments[2] == 'raw') {
-      final owner = segments[0];
-      final repository = segments[1];
-      final branch = segments[3];
-      final path = segments.skip(4).join('/');
-      return Uri.https(
-        'cdn.jsdelivr.net',
-        '/gh/$owner/$repository@$branch/$path',
-        uri.queryParameters.isEmpty ? null : uri.queryParameters,
-      );
-    }
-    return null;
   }
 
   List<KeiyoushiExtension> _parseExtensionList(_ProtoMessage list) =>
