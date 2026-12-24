@@ -7,9 +7,9 @@ Manga_kan is a Flutter manga reader for Android, iOS, Windows, macOS and Linux.
 ## Current implementation status
 
 - Adaptive reader shell, themes, local library, reading progress and offline chapter storage are present.
-- A Keiyoushi protobuf catalogue client is being added. It reads the official `index.pb`, store metadata, extension package metadata and source descriptors.
-- The Keiyoushi catalogue client does **not** yet install or execute extension APKs.
-- The existing app screens and reader still contain the older Suwayomi GraphQL integration. The standalone migration is not complete, and the current app should not be described as Suwayomi-free yet.
+- The Sources screen now fetches and displays the official Keiyoushi protobuf catalogue, including extension packages, content warnings, languages and source descriptors.
+- The app no longer displays a Suwayomi server URL field or server-connection status in its primary navigation/settings.
+- Keiyoushi APK installation and execution are **not** implemented yet. The existing manga details, chapter reader and some library/download flows still contain legacy Suwayomi GraphQL dependencies; the standalone migration is not complete.
 
 ## Keiyoushi
 

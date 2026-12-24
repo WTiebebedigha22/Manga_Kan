@@ -6,6 +6,7 @@ import 'data/reading_progress_store.dart';
 import 'data/chapter_download_store.dart';
 import 'theme/app_theme.dart';
 import 'features/reader_page.dart';
+import 'features/keiyoushi_catalog_page.dart';
 import 'widgets/liquid_glass.dart';
 
 const _surface = Color(0xFF191522);
@@ -64,9 +65,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
   MangaKanThemeController get themeController => widget.themeController;
   _Destination _destination = _Destination.discover;
   late final TextEditingController _serverController;
-  bool _connected = false;
-  bool _checking = false;
-  String? _connectionMessage;
   late final SuwayomiApi _api;
   late final MangaLibraryStore _libraryStore;
   late final ReadingProgressStore _progressStore;
@@ -74,10 +72,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
   List<DownloadedChapter> _downloads = [];
   final Map<String, String> _downloadActivity = {};
   List<SavedManga> _library = [];
-  List<MangaSource> _sources = [];
-  bool _loadingSources = false;
-  String? _sourceError;
-  final Map<int, List<SourceManga>> _sourceTitles = {};
 
   @override
   void initState() {
@@ -102,46 +96,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
     _api.close();
     _downloadStore.close();
     super.dispose();
-  }
-
-  Future<void> _connect() async {
-    final raw = _serverController.text.trim();
-    if (raw.isEmpty) {
-      setState(() => _connectionMessage = 'Enter your Suwayomi server address.');
-      return;
-    }
-    final normalized = raw.replaceAll(RegExp(r'/+$'), '');
-    final uri = Uri.tryParse(normalized);
-    if (uri == null || !uri.hasAuthority ||
-        (uri.scheme != 'http' && uri.scheme != 'https')) {
-      setState(() => _connectionMessage = 'Use a valid http:// or https:// address.');
-      return;
-    }
-    setState(() {
-      _checking = true;
-      _connectionMessage = null;
-    });
-    try {
-      await _api.checkConnection(normalized);
-      await widget.preferences.setString('server_url', normalized);
-      if (!mounted) return;
-      setState(() {
-        _connected = true;
-        _connectionMessage = 'GraphQL server reachable. Manga_kan is connected.';
-      });
-      await _loadSources();
-      if (!mounted) return;
-      setState(() {
-        _connectionMessage = 'GraphQL server reachable. Manga_kan is connected.';
-      });
-    } catch (_) {
-      setState(() {
-        _connected = false;
-        _connectionMessage = 'Could not reach the server. Check the URL, network and server status.';
-      });
-    } finally {
-      if (mounted) setState(() => _checking = false);
-    }
   }
 
   String get _title => switch (_destination) {
@@ -204,7 +158,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
               ),
               ..._navItems(compact: false),
               const Spacer(),
-              _serverStatus(),
             ],
           ),
         ),
@@ -306,25 +259,11 @@ class _MangaKanShellState extends State<MangaKanShell> {
             if (desktop) Text(_title, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
             if (!desktop) IconButton(onPressed: () => setState(() => _destination = _Destination.settings), icon: const Icon(Icons.tune_rounded)),
             if (desktop) const Spacer(),
-            if (desktop) _serverStatus(),
           ],
         ),
       ),
     );
   }
-
-  Widget _serverStatus() => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-    decoration: BoxDecoration(color: _surfaceAlt, borderRadius: BorderRadius.circular(30)),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(width: 7, height: 7, decoration: BoxDecoration(color: _connected ? const Color(0xFF63D6A1) : Colors.orangeAccent, shape: BoxShape.circle)),
-        const SizedBox(width: 8),
-        Text(_connected ? 'Server connected' : 'Server not connected', style: const TextStyle(fontSize: 11, color: _muted)),
-      ],
-    ),
-  );
 
   Widget _buildContent() => switch (_destination) {
     _Destination.discover => _discover(),
@@ -783,170 +722,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
     );
   }
 
-  Future<void> _loadSources() async {
-    if (_serverController.text.trim().isEmpty) return;
-    setState(() { _loadingSources = true; _sourceError = null; });
-    try {
-      final result = await _api.getSources(_serverController.text.trim());
-      if (!mounted) return;
-      setState(() { _sources = result; });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() { _sourceError = error.toString(); });
-    } finally {
-      if (mounted) setState(() { _loadingSources = false; });
-    }
-  }
-
-  Future<void> _loadPopular(MangaSource source) async {
-    try {
-      final result = await _api.fetchPopularMangaPage(_serverController.text.trim(), source.id);
-      if (!mounted) return;
-      _sourceTitles[source.id] = result.mangas;
-      _openSourceBrowser(source, result.mangas, hasNextPage: result.hasNextPage);
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load titles: $error')));
-    }
-  }
-
-  void _openSourceBrowser(MangaSource source, List<SourceManga> initialTitles, {bool hasNextPage = false}) {
-    final searchController = TextEditingController();
-    var titles = initialTitles;
-    var searching = false;
-    var loadingMore = false;
-    var hasMore = hasNextPage;
-    var page = 1;
-    String? activeSearch;
-    String? searchError;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _surface,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) => SafeArea(
-          child: SizedBox(
-            height: MediaQuery.of(context).size.height * .86,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 12, 12),
-                  child: Row(children: [
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(source.displayName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                      Text('${source.lang.toUpperCase()} · ${titles.length} titles', style: const TextStyle(color: _muted, fontSize: 11)),
-                    ])),
-                    IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
-                  ]),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: TextField(
-                    controller: searchController,
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: 'Search this source',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: IconButton(
-                        tooltip: 'Search',
-                        onPressed: searching ? null : () async {
-                          final term = searchController.text.trim();
-                          if (term.isEmpty) return;
-                          setSheetState(() { searching = true; searchError = null; });
-                          try {
-                            final results = await _api.searchSourceMangaPage(_serverController.text.trim(), source.id, term);
-                            setSheetState(() { titles = results.mangas; hasMore = results.hasNextPage; page = 1; activeSearch = term; });
-                          } catch (error) {
-                            setSheetState(() { searchError = error.toString(); });
-                          } finally {
-                            setSheetState(() { searching = false; });
-                          }
-                        },
-                        icon: const Icon(Icons.arrow_forward_rounded),
-                      ),
-                    ),
-                    onSubmitted: (_) async {
-                      final term = searchController.text.trim();
-                      if (term.isEmpty) return;
-                      setSheetState(() { searching = true; searchError = null; });
-                      try {
-                        final results = await _api.searchSourceMangaPage(_serverController.text.trim(), source.id, term);
-                        setSheetState(() { titles = results.mangas; hasMore = results.hasNextPage; page = 1; activeSearch = term; });
-                      } catch (error) {
-                        setSheetState(() { searchError = error.toString(); });
-                      } finally {
-                        setSheetState(() { searching = false; });
-                      }
-                    },
-                  ),
-                ),
-                if (searching) const LinearProgressIndicator(minHeight: 2),
-                if (searchError != null)
-                  Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8), child: Text(searchError!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
-                Expanded(
-                  child: titles.isEmpty && !searching
-                    ? const Center(child: Text('No titles found. Try another search.', style: TextStyle(color: _muted)))
-                    : ListView.separated(
-                        itemCount: titles.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1, color: Colors.white12),
-                        itemBuilder: (context, index) {
-                          final manga = titles[index];
-                          return ListTile(
-                            title: Text(manga.title),
-                            subtitle: Text(manga.author?.isNotEmpty == true ? manga.author! : 'Author not listed'),
-                            leading: manga.thumbnailUrl == null
-                              ? const CircleAvatar(backgroundColor: _surfaceAlt, child: Icon(Icons.menu_book_outlined, color: _lavender))
-                              : ClipRRect(borderRadius: BorderRadius.circular(7), child: Image.network(
-                                  _absoluteImageUrl(manga.thumbnailUrl!),
-                                  width: 42, height: 58, fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => const Icon(Icons.menu_book_outlined, color: _lavender),
-                                )),
-                            trailing: const Icon(Icons.chevron_right_rounded, color: _muted),
-                            onTap: () => _openMangaDetails(manga),
-                          );
-                        },
-                      ),
-                ),
-                if (hasMore)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: loadingMore || searching ? null : () async {
-                          setSheetState(() { loadingMore = true; searchError = null; });
-                          try {
-                            final nextPage = page + 1;
-                            final result = activeSearch == null
-                                ? await _api.fetchPopularMangaPage(_serverController.text.trim(), source.id, page: nextPage)
-                                : await _api.searchSourceMangaPage(_serverController.text.trim(), source.id, activeSearch!, page: nextPage);
-                            setSheetState(() {
-                              titles = [...titles, ...result.mangas];
-                              page = nextPage;
-                              hasMore = result.hasNextPage;
-                            });
-                          } catch (error) {
-                            setSheetState(() { searchError = error.toString(); });
-                          } finally {
-                            setSheetState(() { loadingMore = false; });
-                          }
-                        },
-                        icon: loadingMore
-                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.expand_more_rounded),
-                        label: Text(loadingMore ? 'Loading…' : 'Load more titles'),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ).whenComplete(searchController.dispose);
-  }
-
   String _absoluteImageUrl(String path) {
     final base = _serverController.text.trim().replaceAll(RegExp(r'/+$'), '');
     return path.startsWith('http') ? path : '$base${path.startsWith('/') ? '' : '/'}$path';
@@ -1053,62 +828,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
     );
   }
 
-  Widget _sourcesView() {
-    if (!_connected) {
-      return _emptyState(Icons.travel_explore_rounded, 'Connect to discover', 'Add your Suwayomi server in Settings to load its installed sources.');
-    }
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
-          child: Row(
-            children: [
-              const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Your sources', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
-                SizedBox(height: 4),
-                Text('Browse installed catalogue extensions.', style: TextStyle(color: _muted, fontSize: 12)),
-              ])),
-              IconButton(onPressed: _loadingSources ? null : _loadSources, icon: const Icon(Icons.refresh_rounded)),
-            ],
-          ),
-        ),
-        if (_loadingSources) const LinearProgressIndicator(minHeight: 2),
-        if (_sourceError != null)
-          Padding(padding: const EdgeInsets.all(20), child: Text(_sourceError!, style: const TextStyle(color: Colors.orangeAccent))),
-        Expanded(
-          child: _sources.isEmpty && !_loadingSources
-            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.travel_explore, size: 42, color: _lavender),
-                const SizedBox(height: 12),
-                const Text('No sources loaded yet', style: TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                FilledButton(onPressed: _loadSources, child: const Text('Load sources')),
-              ]))
-            : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                itemCount: _sources.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final source = _sources[index];
-                  return Material(
-                    color: _surface,
-                    borderRadius: BorderRadius.circular(15),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                      leading: CircleAvatar(backgroundColor: _violet.withOpacity(.18), child: Text(source.lang.toUpperCase(), style: const TextStyle(fontSize: 10, color: _lavender))),
-                      title: Text(source.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text('${source.name} · ${source.lang}'),
-                      trailing: const Icon(Icons.chevron_right_rounded, color: _muted),
-                      onTap: () => _loadPopular(source),
-                    ),
-                  );
-                },
-              ),
-        ),
-      ],
-    );
-  }
-
+  Widget _sourcesView() => const KeiyoushiCatalogPage();
 
   String _downloadKey(String server, int chapterId) => '${server.trim().replaceAll(RegExp(r'/+$'), '')}|$chapterId';
 
@@ -1346,9 +1066,9 @@ class _MangaKanShellState extends State<MangaKanShell> {
   Widget _settings() => ListView(
     padding: const EdgeInsets.all(22),
     children: [
-      const Text('Preferences and connections', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+      const Text('Preferences', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
       const SizedBox(height: 6),
-      const Text('Configure how Manga_kan connects to your reading library.', style: TextStyle(color: _muted, fontSize: 12)),
+      const Text('Configure your Manga_kan reading experience.', style: TextStyle(color: _muted, fontSize: 12)),
       const SizedBox(height: 25),
       LiquidGlass(
         padding: const EdgeInsets.all(20),
@@ -1411,32 +1131,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
       ),
       const SizedBox(height: 16),
       Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(18)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Suwayomi server', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 7),
-          const Text('Enter the address of your server. Use a reachable LAN or HTTPS address.', style: TextStyle(color: _muted, fontSize: 12)),
-          const SizedBox(height: 16),
-          TextField(controller: _serverController, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Server URL', hintText: 'http://192.168.1.10:4567')),
-          const SizedBox(height: 14),
-          Row(children: [
-            FilledButton.icon(
-              onPressed: _checking ? null : _connect,
-              icon: _checking ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link, size: 17),
-              label: Text(_checking ? 'Checking…' : 'Save and test'),
-            ),
-            const SizedBox(width: 10),
-            if (_connected) const Icon(Icons.check_circle, color: Color(0xFF63D6A1)),
-          ]),
-          if (_connectionMessage != null) ...[
-            const SizedBox(height: 12),
-            Text(_connectionMessage!, style: TextStyle(fontSize: 12, color: _connected ? const Color(0xFF63D6A1) : Colors.orangeAccent)),
-          ],
-        ]),
-      ),
-      const SizedBox(height: 16),
-      Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(18)),
         child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1464,7 +1158,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
           const SizedBox(height: 8),
           Text(message, textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 12, height: 1.5)),
           const SizedBox(height: 20),
-          OutlinedButton(onPressed: () => setState(() => _destination = _Destination.settings), child: const Text('Configure server')),
         ]),
       ),
     ),
