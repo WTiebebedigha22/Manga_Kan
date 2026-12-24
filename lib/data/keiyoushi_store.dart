@@ -269,24 +269,32 @@ class KeiyoushiStoreClient {
   /// Try the configured URL, then GitHub's API. Do not silently route
   /// requests through jsDelivr: that hid the useful failure on affected devices.
   Future<http.Response> _get(Uri uri) async {
-    Object originalError;
+    http.Response? originalResponse;
+    Object? originalError;
     try {
-      return await _client.get(uri, headers: const {
+      final response = await _client.get(uri, headers: const {
         'accept': 'application/octet-stream, application/json',
       }).timeout(const Duration(seconds: 30));
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return response;
+      }
+      originalResponse = response;
+      originalError = 'HTTP ${response.statusCode}';
     } catch (error) {
       originalError = error;
     }
 
     final apiFallback = _githubApiFallback(uri);
     if (apiFallback == null) {
+      if (originalResponse != null) return originalResponse;
       throw KeiyoushiStoreException(
         'Could not load repository from ${uri.host}: $originalError',
       );
     }
 
+    late final http.Response apiResponse;
     try {
-      return await _client.get(apiFallback, headers: const {
+      apiResponse = await _client.get(apiFallback, headers: const {
         'accept': 'application/vnd.github.raw',
         'x-github-api-version': '2022-11-28',
       }).timeout(const Duration(seconds: 30));
@@ -296,6 +304,13 @@ class KeiyoushiStoreClient {
         '$originalError. GitHub API (api.github.com): $apiError',
       );
     }
+    if (apiResponse.statusCode < 200 || apiResponse.statusCode >= 300) {
+      throw KeiyoushiStoreException(
+        'Repository request failed. Original host (${uri.host}): '
+        '$originalError. GitHub API (api.github.com): HTTP ${apiResponse.statusCode}.',
+      );
+    }
+    return apiResponse;
   }
 
   Uri? _githubApiFallback(Uri uri) {
