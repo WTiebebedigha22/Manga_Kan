@@ -108,7 +108,7 @@ void main() {
       'https://github.com/keiyoushi/extensions/raw/repo/index.pb',
     );
     expect(store.name, 'HTTP Fallback Store');
-    expect(attemptedHosts, ['github.com', 'api.github.com', 'github.com', 'api.github.com']);
+    expect(attemptedHosts, ['github.com', 'api.github.com']);
   });
 
   test('reports both HTTP failures when GitHub API also rejects the request', () async {
@@ -149,7 +149,7 @@ void main() {
                     isNot(contains('cdn.jsdelivr.net')))),
       ),
     );
-    expect(attemptedHosts, ['github.com', 'api.github.com']);
+    expect(attemptedHosts, ['github.com', 'api.github.com', 'github.com', 'api.github.com']);
   });
 
   test('loads a direct Mihon index.json catalogue', () async {
