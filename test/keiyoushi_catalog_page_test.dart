@@ -52,7 +52,10 @@ void main() {
     expect(find.text('Source code ↗'), findsNWidgets(3));
     expect(find.text('1 of 1 extensions'), findsOneWidget);
     expect(find.text('Example Extension'), findsOneWidget);
-    expect(find.textContaining('Catalogue connected.'), findsOneWidget);
+    expect(
+      find.textContaining("The links above open each project's source code"),
+      findsOneWidget,
+    );
     await tester.tap(find.byType(ExpansionTile));
     await tester.pumpAndSettle();
     expect(find.text('Manga Example'), findsOneWidget);
