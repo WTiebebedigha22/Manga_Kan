@@ -65,6 +65,26 @@ void main() {
   });
 
 
+  test('retries GitHub repository mirror when raw host returns HTTP error', () async {
+    final index = _message([
+      _stringField(1, 'HTTP Fallback Store'),
+      _messageField(4, _message([])),
+      _messageField(101, _message([])),
+    ]);
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      if (request.url.host == 'raw.githubusercontent.com') {
+        return http.Response('Not found', 404);
+      }
+      expect(request.url.host, 'cdn.jsdelivr.net');
+      return http.Response.bytes(index, 200);
+    }));
+    addTearDown(client.close);
+    final store = await client.fetchRepository(
+      'https://raw.githubusercontent.com/ProjectNox-org/manga-extensoes/repo/index.pb',
+    );
+    expect(store.name, 'HTTP Fallback Store');
+  });
+
   test('loads a direct Mihon index.json catalogue', () async {
     final client = KeiyoushiStoreClient(client: MockClient((request) async {
       expect(request.url.path, '/repo/index.json');
