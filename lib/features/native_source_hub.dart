@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../data/app_updates_service.dart';
 import '../data/manga_source.dart';
 import '../data/sources/mangadex_source.dart';
 import 'keiyoushi_catalog_page.dart';
@@ -21,6 +23,9 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   String _languageCode = 'en';
   late MangaDexSource _source = MangaDexSource(languageCode: _languageCode);
   final TextEditingController _search = TextEditingController();
+  final AppUpdatesService _updatesService = AppUpdatesService();
+  List<AppUpdateItem> _updates = [];
+  bool _updatesLoading = false;
   List<DirectManga> _popular = [];
   List<DirectManga> _latest = [];
   List<DirectManga> _results = [];
@@ -37,6 +42,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   void initState() {
     super.initState();
     _restoreLibrary();
+    _checkUpdates();
     _loadPopular();
     _loadLatest();
   }
@@ -45,6 +51,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   void dispose() {
     _search.dispose();
     _source.close();
+    _updatesService.close();
     super.dispose();
   }
 
@@ -81,6 +88,76 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
       'author': m.author, 'tags': m.tags,
     }).toList();
     await prefs.setString('manga_kan_native_library_v1', jsonEncode(rows));
+  }
+
+
+  Future<void> _checkUpdates() async {
+    if (mounted) setState(() => _updatesLoading = true);
+    try {
+      final items = await _updatesService.fetch();
+      if (!mounted) return;
+      final prefs = await SharedPreferences.getInstance();
+      final latestRelease = items.where((item) => item.kind == 'Release').firstOrNull;
+      final latestNews = items.where((item) => item.kind == 'News').firstOrNull;
+      final oldRelease = prefs.getString('manga_kan_seen_release');
+      final oldNews = prefs.getString('manga_kan_seen_news');
+      if (latestRelease?.id != null && oldRelease != null && latestRelease!.id != oldRelease) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A new Manga_kan release is available.')));
+      }
+      if (latestNews?.id != null && oldNews != null && latestNews!.id != oldNews) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('New Manga_kan development news is available.')));
+      }
+      if (latestRelease?.id != null) await prefs.setString('manga_kan_seen_release', latestRelease!.id!);
+      if (latestNews?.id != null) await prefs.setString('manga_kan_seen_news', latestNews!.id!);
+      if (mounted) setState(() { _updates = items; _updatesLoading = false; });
+    } catch (_) {
+      if (mounted) setState(() => _updatesLoading = false);
+    }
+  }
+
+  void _showUpdates() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _panel,
+      builder: (context) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(context).size.height * .72,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Row(children: [
+                  const Expanded(child: Text('Manga_kan updates', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900))),
+                  IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+                ]),
+              ),
+              Expanded(child: _updatesLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _updates.isEmpty
+                  ? const Center(child: Text('No release or news updates are available.', style: TextStyle(color: _muted)))
+                  : ListView.separated(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: _updates.length,
+                      separatorBuilder: (_, __) => const Divider(color: Colors.white12),
+                      itemBuilder: (_, index) {
+                        final item = _updates[index];
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(item.kind == 'Release' ? Icons.system_update_alt : Icons.newspaper_outlined, color: _accent),
+                          title: Text(item.title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          subtitle: Text(item.kind + (item.publishedAt == null ? '' : ' · ' + item.publishedAt!.toLocal().toString().split('.').first),
+                            style: const TextStyle(color: _muted, fontSize: 10)),
+                          trailing: const Icon(Icons.open_in_new, size: 16),
+                          onTap: () => launchUrl(item.url, mode: LaunchMode.externalApplication),
+                        );
+                      },
+                    )),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _loadPopular() async {
@@ -148,6 +225,11 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
                 builder: (_) => const Scaffold(body: SafeArea(child: KeiyoushiCatalogPage())),
               )),
               icon: const Icon(Icons.extension_outlined, color: _accent),
+            ),
+            IconButton(
+              tooltip: 'Releases and news',
+              onPressed: _showUpdates,
+              icon: const Icon(Icons.notifications_active_outlined, color: _accent),
             ),
             DropdownButton<String>(
               value: _languageCode,
