@@ -76,7 +76,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
           final sourceMangaId = value['id']?.toString() ?? '';
           if (sourceMangaId.isEmpty) continue;
           await store.save(SavedManga(
-            id: _stableLibraryId('mangadex', sourceMangaId),
+            id: _stableLibraryId(value['sourceId']?.toString() ?? 'mangadex', sourceMangaId),
             title: value['title']?.toString() ?? 'Untitled',
             serverUrl: 'mangadex://',
             description: value['description']?.toString(),
@@ -96,7 +96,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     }
 
     final nativeItems = store.load().where((item) =>
-        item.sourceId == 'mangadex' && item.sourceMangaId != null);
+        item.sourceMangaId != null);
     if (!mounted) return;
     setState(() {
       _library
