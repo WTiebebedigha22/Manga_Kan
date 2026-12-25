@@ -4,6 +4,8 @@ import 'models/source_models.dart';
 
 abstract interface class ExtensionPlatform {
   Future<List<ExtensionDescriptor>> getInstalledExtensions();
+  Future<void> trustExtension(String fingerprint);
+  Future<Map<String, Object?>> installExtension({required String url, required String packageName, required String expectedSigningFingerprint});
   Future<List<MangaCard>> fetchMangaList(String method, {required String sourceId, required int page, String? query});
   Future<MangaDetails> getDetails(String sourceId, String mangaId);
   Future<List<ChapterInfo>> getChapters(String sourceId, String mangaId, {String? language, int page = 1});
@@ -23,6 +25,26 @@ class MethodChannelExtensionPlatform implements ExtensionPlatform {
     return rows.whereType<Map>().map(ExtensionDescriptor.fromMap).toList(growable: false);
   }
 
+  @override
+  Future<void> trustExtension(String fingerprint) async {
+    _requireAndroid();
+    await _channel.invokeMethod<void>('trustExtension', {'fingerprint': fingerprint});
+  }
+
+  @override
+  Future<Map<String, Object?>> installExtension({required String url, required String packageName, required String expectedSigningFingerprint}) async {
+    _requireAndroid();
+    final result = await _channel.invokeMapMethod<Object?, Object?>('installExtension', {
+      'url': url, 'packageName': packageName,
+      'expectedSigningFingerprint': expectedSigningFingerprint,
+    });
+    return result?.map((key, value) => MapEntry(key.toString(), value)) ?? const {};
+  }
+
+  @override
+  Future<void> trustExtension(String fingerprint) async => _unsupported();
+  @override
+  Future<Map<String, Object?>> installExtension({required String url, required String packageName, required String expectedSigningFingerprint}) async => _unsupported();
   @override
   Future<List<MangaCard>> fetchMangaList(String method, {required String sourceId, required int page, String? query}) async {
     _requireAndroid();
