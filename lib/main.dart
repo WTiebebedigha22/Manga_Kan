@@ -1008,7 +1008,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
               final mangaId = item.mangaId;
               final chapterId = item.sourceChapterId;
               final source = sourceId == null ? null : _sourceRegistry[sourceId];
-              if (source != null && mangaId != null && chapterId != null) {
+              if (sourceId != null && source != null && mangaId != null && chapterId != null) {
                 Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourceReaderPage(
                   source: source,
                   chapter: source_models.ChapterInfo(sourceId: sourceId, mangaId: mangaId, id: chapterId, name: item.chapterName, pageCount: item.pages.length),
