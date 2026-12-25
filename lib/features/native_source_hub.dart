@@ -1,0 +1,324 @@
+import 'package:flutter/material.dart';
+import '../data/manga_source.dart';
+import '../data/sources/mangadex_source.dart';
+
+const _bg = Color(0xFF100D17);
+const _panel = Color(0xFF1C1726);
+const _accent = Color(0xFFB99AFF);
+const _muted = Color(0xFFAAA1B9);
+
+/// Native, executable source browser. No Suwayomi server is required.
+class NativeSourceHubPage extends StatefulWidget {
+  const NativeSourceHubPage({super.key});
+  @override
+  State<NativeSourceHubPage> createState() => _NativeSourceHubPageState();
+}
+
+class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
+  final MangaDexSource _source = MangaDexSource();
+  final TextEditingController _search = TextEditingController();
+  List<DirectManga> _popular = [];
+  List<DirectManga> _latest = [];
+  List<DirectManga> _results = [];
+  final Map<String, DirectManga> _library = {};
+  bool _loading = true;
+  bool _latestLoading = true;
+  bool _searching = false;
+  String? _error;
+  String? _latestError;
+  String? _searchError;
+  int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPopular();
+    _loadLatest();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _source.close();
+    super.dispose();
+  }
+
+  Future<void> _loadPopular() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final page = await _source.popular();
+      if (!mounted) return;
+      setState(() { _popular = page.items; _loading = false; });
+    } catch (e) {
+      if (mounted) setState(() { _error = e.toString(); _loading = false; });
+    }
+  }
+
+  Future<void> _loadLatest() async {
+    try {
+      final page = await _source.latest();
+      if (mounted) setState(() { _latest = page.items; _latestLoading = false; });
+    } catch (e) {
+      if (mounted) setState(() { _latestError = e.toString(); _latestLoading = false; });
+    }
+  }
+
+  Future<void> _searchManga(String query) async {
+    if (query.trim().isEmpty) {
+      setState(() { _results = []; _searching = false; _searchError = null; });
+      return;
+    }
+    setState(() { _searching = true; _searchError = null; });
+    try {
+      final page = await _source.search(query);
+      if (mounted) setState(() { _results = page.items; _searching = false; });
+    } catch (e) {
+      if (mounted) setState(() { _searchError = e.toString(); _searching = false; });
+    }
+  }
+
+  void _toggleLibrary(DirectManga manga) {
+    setState(() {
+      if (_library.containsKey(manga.id)) {
+        _library.remove(manga.id);
+      } else {
+        _library[manga.id] = manga;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final searching = _search.text.trim().isNotEmpty;
+    return Container(
+      color: _bg,
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+          child: Row(children: [
+            const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Explore manga', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+              SizedBox(height: 4),
+              Text('Select a live source and start reading.', style: TextStyle(color: _muted, fontSize: 12)),
+            ])),
+            const Chip(avatar: Icon(Icons.check_circle, color: Colors.green, size: 15), label: Text('MangaDex')),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: TextField(
+            controller: _search,
+            textInputAction: TextInputAction.search,
+            onSubmitted: _searchManga,
+            onChanged: (v) { if (v.isEmpty) _searchManga(''); setState(() {}); },
+            decoration: InputDecoration(
+              hintText: 'Search manga titles',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(onPressed: () { _search.clear(); _searchManga(''); setState(() {}); }, icon: const Icon(Icons.close)),
+              filled: true, fillColor: _panel,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+            ),
+          ),
+        ),
+        if (searching)
+          Expanded(child: _searching ? const Center(child: CircularProgressIndicator()) :
+            _searchError != null ? _errorView(_searchError!, _searchManga.bind(_search.text)) : _grid(_results))
+        else ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            _tabButton('For you', 0), _tabButton('Trending', 1), _tabButton('Library', 2),
+          ]),
+          Expanded(child: IndexedStack(index: _tab, children: [
+            _discover(), _recent(), _saved(),
+          ])),
+        ],
+      ]),
+    );
+  }
+
+  Widget _tabButton(String title, int index) => Expanded(child: TextButton(
+    onPressed: () => setState(() => _tab = index),
+    child: Text(title, style: TextStyle(color: _tab == index ? _accent : _muted, fontWeight: FontWeight.bold)),
+  ));
+
+  Widget _discover() {
+    if (_loading && _popular.isEmpty) return const Center(child: CircularProgressIndicator());
+    if (_error != null && _popular.isEmpty) return _errorView(_error!, _loadPopular);
+    return RefreshIndicator(
+      onRefresh: _loadPopular,
+      child: ListView(padding: const EdgeInsets.all(16), children: [
+        if (_popular.isNotEmpty) _featured(_popular.first),
+        const SizedBox(height: 22),
+        const Text('Popular right now', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 10),
+        SizedBox(height: 220, child: ListView.separated(
+          scrollDirection: Axis.horizontal, itemCount: _popular.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (_, i) => SizedBox(width: 125, child: _poster(_popular[i])),
+        )),
+        const SizedBox(height: 22),
+        Text(_library.isEmpty ? 'Recommended for you' : 'More stories to explore',
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 8),
+        Text(_library.isEmpty ? 'Save titles to personalise your reading list.' : 'Based on the stories you saved.',
+          style: const TextStyle(color: _muted, fontSize: 11)),
+        const SizedBox(height: 10),
+        _grid(_popular.where((m) => !_library.containsKey(m.id)).toList()),
+      ]),
+    );
+  }
+
+  Widget _recent() {
+    if (_latestLoading) return const Center(child: CircularProgressIndicator());
+    if (_latestError != null) return _errorView(_latestError!, _loadLatest);
+    return RefreshIndicator(onRefresh: _loadLatest, child: ListView(padding: const EdgeInsets.all(16), children: [
+      const Text('Recently updated', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+      const Text('Latest updates from MangaDex', style: TextStyle(color: _muted, fontSize: 11)),
+      const SizedBox(height: 12), _grid(_latest),
+    ]));
+  }
+
+  Widget _saved() => _library.isEmpty
+    ? const Center(child: Text('Your library is empty. Bookmark a manga to save it here.', textAlign: TextAlign.center, style: TextStyle(color: _muted)))
+    : _grid(_library.values.toList());
+
+  Widget _featured(DirectManga manga) => InkWell(
+    onTap: () => _details(manga),
+    child: Container(height: 190, clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), color: _panel),
+      child: Stack(fit: StackFit.expand, children: [
+        if (manga.coverUrl != null) Opacity(opacity: .48, child: Image.network(manga.coverUrl.toString(), fit: BoxFit.cover)),
+        const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black87]))),
+        Positioned(left: 16, bottom: 15, right: 16, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('FEATURED STORY', style: TextStyle(color: _accent, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.3)),
+          Text(manga.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+          const Text('Explore story  →', style: TextStyle(color: Colors.white70, fontSize: 11)),
+        ])),
+      ]),
+    ),
+  );
+
+  Widget _grid(List<DirectManga> items) {
+    if (items.isEmpty) return const Padding(padding: EdgeInsets.all(20), child: Text('No manga found.', style: TextStyle(color: _muted)));
+    return GridView.builder(
+      shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 10, mainAxisSpacing: 13, childAspectRatio: .56),
+      itemCount: items.length,
+      itemBuilder: (_, i) => _poster(items[i]),
+    );
+  }
+
+  Widget _poster(DirectManga manga) => InkWell(
+    onTap: () => _details(manga),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Stack(fit: StackFit.expand, children: [
+        Container(color: _panel, child: const Icon(Icons.auto_stories, color: _accent)),
+        if (manga.coverUrl != null) Image.network(manga.coverUrl.toString(), fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const SizedBox()),
+        if (_library.containsKey(manga.id)) const Positioned(right: 5, top: 5, child: Icon(Icons.bookmark, color: _accent)),
+      ]))),
+      const SizedBox(height: 5),
+      Text(manga.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+    ]),
+  );
+
+  Widget _errorView(String message, VoidCallback retry) => Center(child: Padding(
+    padding: const EdgeInsets.all(24),
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      const Icon(Icons.cloud_off, color: _muted, size: 38),
+      Text(message, textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 11)),
+      FilledButton.tonal(onPressed: retry, child: const Text('Try again')),
+    ]),
+  ));
+
+  void _details(DirectManga manga) => Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => _NativeMangaDetails(source: _source, manga: manga,
+      saved: _library.containsKey(manga.id), onSave: () => _toggleLibrary(manga)),
+  ));
+}
+
+class _NativeMangaDetails extends StatefulWidget {
+  const _NativeMangaDetails({required this.source, required this.manga, required this.saved, required this.onSave});
+  final MangaDexSource source;
+  final DirectManga manga;
+  final bool saved;
+  final VoidCallback onSave;
+  @override
+  State<_NativeMangaDetails> createState() => _NativeMangaDetailsState();
+}
+
+class _NativeMangaDetailsState extends State<_NativeMangaDetails> {
+  late final Future<DirectMangaDetails> _future = widget.source.details(widget.manga.id);
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Manga details'), actions: [
+      IconButton(onPressed: () { widget.onSave(); setState(() {}); },
+        icon: Icon(widget.saved ? Icons.bookmark : Icons.bookmark_add_outlined)),
+    ]),
+    body: FutureBuilder<DirectMangaDetails>(future: _future, builder: (context, snapshot) {
+      final manga = snapshot.data?.manga ?? widget.manga;
+      return ListView(padding: const EdgeInsets.all(18), children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (manga.coverUrl != null) Image.network(manga.coverUrl.toString(), width: 112, height: 158, fit: BoxFit.cover),
+          const SizedBox(width: 14),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(manga.title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+            Text(manga.status ?? '', style: const TextStyle(color: _muted, fontSize: 11)),
+            Wrap(spacing: 4, children: manga.tags.take(7).map((t) => Chip(label: Text(t, style: const TextStyle(fontSize: 9)))).toList()),
+          ])),
+        ]),
+        const SizedBox(height: 14),
+        if (manga.description != null) Text(manga.description!, style: const TextStyle(color: _muted, fontSize: 12, height: 1.45)),
+        const SizedBox(height: 20),
+        const Text('Chapters', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+        if (snapshot.connectionState == ConnectionState.waiting) const Center(child: CircularProgressIndicator()),
+        if (snapshot.hasError) Text(snapshot.error.toString(), style: const TextStyle(color: Colors.orangeAccent)),
+        if (snapshot.hasData) ...snapshot.data!.chapters.map((chapter) => ListTile(
+          contentPadding: EdgeInsets.zero, leading: const Icon(Icons.menu_book, color: _accent),
+          title: Text(chapter.name, style: const TextStyle(fontSize: 12)),
+          subtitle: Text('Chapter ' + (chapter.number ?? '—') + ' · ' + chapter.language.toUpperCase(), style: const TextStyle(color: _muted, fontSize: 10)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) =>
+            _NativeReader(source: widget.source, manga: manga.title, chapter: chapter))),
+        )),
+      ]);
+    }),
+  );
+}
+
+class _NativeReader extends StatefulWidget {
+  const _NativeReader({required this.source, required this.manga, required this.chapter});
+  final MangaDexSource source;
+  final String manga;
+  final DirectChapter chapter;
+  @override
+  State<_NativeReader> createState() => _NativeReaderState();
+}
+
+class _NativeReaderState extends State<_NativeReader> {
+  late final Future<List<Uri>> _future = widget.source.pages(widget.chapter.id);
+  final PageController _controller = PageController();
+  int _index = 0;
+  @override
+  void dispose() { _controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    appBar: AppBar(backgroundColor: Colors.black, title: Text(widget.manga, style: const TextStyle(fontSize: 13))),
+    body: FutureBuilder<List<Uri>>(future: _future, builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+      if (snapshot.hasError) return Center(child: Text(snapshot.error.toString(), style: const TextStyle(color: Colors.white)));
+      final pages = snapshot.data ?? const <Uri>[];
+      if (pages.isEmpty) return const Center(child: Text('No pages available.', style: TextStyle(color: Colors.white)));
+      return Stack(children: [
+        PageView.builder(controller: _controller, itemCount: pages.length,
+          onPageChanged: (i) => setState(() => _index = i),
+          itemBuilder: (_, i) => InteractiveViewer(child: Center(child: Image.network(pages[i].toString(), fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => const Text('Page failed to load', style: TextStyle(color: Colors.white)))))),
+        Positioned(right: 12, bottom: 14, child: Container(padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(18)),
+          child: Text((_index + 1).toString() + ' / ' + pages.length.toString(), style: const TextStyle(color: Colors.white)))),
+      ]);
+    }),
+  );
+}
