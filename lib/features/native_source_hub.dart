@@ -252,17 +252,6 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     }
   }
 
-  void _toggleLibrary(DirectManga manga) {
-    setState(() {
-      if (_library.containsKey(manga.id)) {
-        _library.remove(manga.id);
-      } else {
-        _library[manga.id] = manga;
-      }
-    });
-    _persistLibrary();
-  }
-
   @override
   Widget build(BuildContext context) {
     final searching = _search.text.trim().isNotEmpty;
