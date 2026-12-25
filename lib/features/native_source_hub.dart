@@ -85,7 +85,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
             author: value['author']?.toString(),
             genres: (value['tags'] as List<dynamic>? ?? const [])
                 .map((tag) => tag.toString()).toList(),
-            sourceId: manga.sourceId,
+            sourceId: value['sourceId']?.toString() ?? 'mangadex',
             sourceMangaId: sourceMangaId,
           ));
         }
@@ -105,7 +105,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
           final manga = DirectManga(
             id: item.sourceMangaId!,
             title: item.title,
-            sourceId: item.sourceId,
+            sourceId: item.sourceId ?? 'mangadex',
             description: item.description,
             coverUrl: Uri.tryParse(item.thumbnailUrl ?? ''),
             status: item.status,
