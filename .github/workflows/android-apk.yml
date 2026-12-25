@@ -47,7 +47,7 @@ jobs:
           cache: true
 
       - name: Generate Android platform project
-        run: flutter create --overwrite --platforms=android --project-name=manga_kan --org=app.mangakan .
+        run: flutter create --platforms=android --project-name=manga_kan --org=app.mangakan .
 
       # Flutter's generated debug manifest grants internet access, but the
       # release manifest must declare it explicitly for production networking.
