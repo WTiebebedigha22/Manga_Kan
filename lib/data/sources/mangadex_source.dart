@@ -64,7 +64,7 @@ class MangaDexSource extends JsonMangaSourceAdapter {
       'offset': '${(page - 1) * 20}',
       'order[relevance]': 'desc',
       'includes[]': 'cover_art',
-      'availableTranslatedLanguage[]': languageCode,
+      'availableTranslatedLanguage[]': 'en',
       'contentRating[]': ['safe', 'suggestive'],
     }));
     return _parsePage(json);
