@@ -3,7 +3,9 @@ import '../manga_source.dart';
 /// MangaDex adapter using its public REST API. This is the first native
 /// source; additional adapters can be registered without a Suwayomi server.
 class MangaDexSource extends JsonMangaSourceAdapter {
-  MangaDexSource({super.client});
+  MangaDexSource({super.client, this.languageCode = 'en'});
+
+  final String languageCode;
 
   @override
   String get id => 'mangadex';
@@ -12,7 +14,7 @@ class MangaDexSource extends JsonMangaSourceAdapter {
   String get name => 'MangaDex';
 
   @override
-  String get language => 'English';
+  String get language => languageCode == 'ja' ? 'Japanese' : 'English';
 
   @override
   Uri get baseUri => Uri.https('api.mangadex.org', '/');
@@ -29,8 +31,22 @@ class MangaDexSource extends JsonMangaSourceAdapter {
       'offset': '$offset',
       'order[followedCount]': 'desc',
       'includes[]': 'cover_art',
-      'availableTranslatedLanguage[]': 'en',
+      'availableTranslatedLanguage[]': languageCode,
       'contentRating[]': 'safe',
+    }));
+    return _parsePage(json);
+  }
+
+  /// Recently uploaded manga, ordered by latest upload activity.
+  Future<SourcePage> latest({int page = 1}) async {
+    _validatePage(page);
+    final json = await getJson(_mangaUri({
+      'limit': '20',
+      'offset': '${(page - 1) * 20}',
+      'order[latestUploadedAt]': 'desc',
+      'includes[]': 'cover_art',
+      'availableTranslatedLanguage[]': languageCode,
+      'contentRating[]': ['safe', 'suggestive'],
     }));
     return _parsePage(json);
   }
@@ -48,7 +64,7 @@ class MangaDexSource extends JsonMangaSourceAdapter {
       'offset': '${(page - 1) * 20}',
       'order[relevance]': 'desc',
       'includes[]': 'cover_art',
-      'availableTranslatedLanguage[]': 'en',
+      'availableTranslatedLanguage[]': languageCode,
       'contentRating[]': ['safe', 'suggestive'],
     }));
     return _parsePage(json);
@@ -78,7 +94,7 @@ class MangaDexSource extends JsonMangaSourceAdapter {
         'limit': '100',
         'offset': '${(page - 1) * 100}',
         'order[chapter]': 'desc',
-        'translatedLanguage[]': 'en',
+        'translatedLanguage[]': languageCode,
         'includes[]': 'scanlation_group',
         'includeEmptyPages': '0',
       }),
