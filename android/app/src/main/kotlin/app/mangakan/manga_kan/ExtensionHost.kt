@@ -24,13 +24,18 @@ class ExtensionHost(private val context: Context) {
     private val packageManager = context.packageManager
 
     fun getInstalledExtensions(): List<Map<String, Any?>> {
-        val packages = if (Build.VERSION.SDK_INT >= 33) {
-            packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(
-                (PackageManager.GET_META_DATA or PackageManager.GET_SIGNING_CERTIFICATES).toLong(),
-            ))
+        val signatureFlags = if (Build.VERSION.SDK_INT >= 28) {
+            PackageManager.GET_SIGNING_CERTIFICATES
         } else {
             @Suppress("DEPRECATION")
-            packageManager.getInstalledPackages(PackageManager.GET_META_DATA or PackageManager.GET_SIGNING_CERTIFICATES)
+            PackageManager.GET_SIGNATURES
+        }
+        val packageFlags = PackageManager.GET_META_DATA or PackageManager.GET_CONFIGURATIONS or signatureFlags
+        val packages = if (Build.VERSION.SDK_INT >= 33) {
+            packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(packageFlags.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getInstalledPackages(packageFlags)
         }
         return packages.mapNotNull { toExtensionDescriptor(it) }
     }
@@ -161,15 +166,21 @@ class ExtensionHost(private val context: Context) {
         throw IllegalStateException("APK download did not reach a final response.")
     }
 
-    private fun getArchivePackageInfo(apk: File): PackageInfo? =
-        if (Build.VERSION.SDK_INT >= 33) {
-            packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.PackageInfoFlags.of(
-                (PackageManager.GET_META_DATA or PackageManager.GET_SIGNING_CERTIFICATES).toLong(),
-            ))
+    private fun getArchivePackageInfo(apk: File): PackageInfo? {
+        val signatureFlags = if (Build.VERSION.SDK_INT >= 28) {
+            PackageManager.GET_SIGNING_CERTIFICATES
         } else {
             @Suppress("DEPRECATION")
-            packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_META_DATA or PackageManager.GET_SIGNING_CERTIFICATES)
+            PackageManager.GET_SIGNATURES
         }
+        val flags = PackageManager.GET_META_DATA or signatureFlags
+        return if (Build.VERSION.SDK_INT >= 33) {
+            packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageArchiveInfo(apk.absolutePath, flags)
+        }
+    }
 
     private fun signingFingerprint(info: PackageInfo): String? {
         val signatures = if (Build.VERSION.SDK_INT >= 28) {
