@@ -145,7 +145,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
         return Card(color: panel, child: ListTile(
           dense: true, leading: Icon(Icons.source_outlined, color: accent),
           title: Text(store?.name ?? repo.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-          subtitle: Text(error ?? (store == null ? 'Loading catalogue…' : '${store.extensions.length} extensions · ${repo.url}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: error == null ? _muted : Colors.orangeAccent, fontSize: 10)),
+          subtitle: Text(error ?? (store == null ? 'Loading catalogue…' : '${store.extensions.length} extensions · ${repo.url}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: error == null ? muted : theme.colorScheme.error, fontSize: 10)),
           trailing: PopupMenuButton<String>(onSelected: (v) { if (v == 'refresh') _refresh(repo); if (v == 'remove') _remove(repo); if (v == 'copy') { Clipboard.setData(ClipboardData(text: repo.url)); _notice('Repository URL copied'); } }, itemBuilder: (_) => const [
             PopupMenuItem(value: 'refresh', child: Text('Refresh')),
             PopupMenuItem(value: 'copy', child: Text('Copy URL')),
@@ -153,7 +153,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
           ]),
         ));
       }),
-    ) else const Padding(padding: EdgeInsets.all(16), child: Text('No repositories added yet. Add a repo.json or index.pb URL above.', style: TextStyle(color: _muted, fontSize: 11))),
+    ) else Padding(padding: const EdgeInsets.all(16), child: Text('No repositories added yet. Add a repo.json or index.pb URL above.', style: TextStyle(color: _muted, fontSize: 11))),
     Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 6), child: TextField(
       controller: _searchController, onChanged: (v) => setState(() => _query = v),
       decoration: InputDecoration(hintText: 'Search extensions or sources', prefixIcon: const Icon(Icons.search_rounded),
@@ -164,23 +164,23 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
       FilterChip(label: const Text('Show NSFW'), selected: _showNsfw, onSelected: (v) => setState(() => _showNsfw = v), visualDensity: VisualDensity.compact),
     ])),
     Expanded(child: _extensions.isEmpty
-      ? Center(child: Text(_repositories.isEmpty ? 'Add a repository to browse extensions.' : 'No extensions loaded yet.', style: const TextStyle(color: _muted, fontSize: 12)))
+      ? Center(child: Text(_repositories.isEmpty ? 'Add a repository to browse extensions.' : 'No extensions loaded yet.', style: TextStyle(color: muted, fontSize: 12)))
       : ListView.builder(padding: const EdgeInsets.fromLTRB(14, 4, 14, 24), itemCount: _extensions.length, itemBuilder: (context, i) {
           final ext = _extensions[i];
-          return Card(color: _surface, child: ExpansionTile(
+          return Card(color: panel, child: ExpansionTile(
             leading: CircleAvatar(backgroundColor: accent.withOpacity(.16), child: Text(ext.name.isEmpty ? '?' : ext.name[0].toUpperCase(), style: TextStyle(color: accent))),
             title: Text(ext.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
             subtitle: Text('${ext.sources.length} sources · ${ext.versionName} · ${ext.packageName}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _muted, fontSize: 10)),
             children: [Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Version ${ext.versionCode} · API ${ext.extensionLib}', style: TextStyle(color: accent, fontSize: 10)),
               const SizedBox(height: 8),
-              ...ext.sources.map((s) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.menu_book_outlined, size: 16), title: Text(s.name, style: const TextStyle(fontSize: 11)), subtitle: Text('${s.language} · ${s.homeUrl}', style: const TextStyle(fontSize: 9, color: _muted)))),
+              ...ext.sources.map((s) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.menu_book_outlined, size: 16), title: Text(s.name, style: const TextStyle(fontSize: 11)), subtitle: Text('${s.language} · ${s.homeUrl}', style: TextStyle(fontSize: 9, color: muted)))),
             ]))],
           ));
         })),
     Container(width: double.infinity, margin: const EdgeInsets.fromLTRB(14, 0, 14, 12), padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(color: accent.withOpacity(.10), borderRadius: BorderRadius.circular(12)),
-      child: const Text('Manga_kan reads repository catalogues (repo.json and index.pb). Installing or running extension APKs requires a compatible extension runtime; adding a repository alone does not enable that runtime.', style: TextStyle(color: _muted, fontSize: 10, height: 1.4))),
+      child: Text('Manga_kan reads repository catalogues (repo.json and index.pb). Installing or running extension APKs requires a compatible extension runtime; adding a repository alone does not enable that runtime.', style: TextStyle(color: _muted, fontSize: 10, height: 1.4))),
   ]);
   }
 
