@@ -40,12 +40,11 @@ class ExtensionHost(private val context: Context) {
         if (info.reqFeatures.orEmpty().none { it.name == "tachiyomi.extension" }) return null
         val metadata = appInfo.metaData
         val className = metadata?.getString("tachiyomi.extension.class")
-            ?: metadata?.getString("tachiyomix.sourceClass")
         val apiVersion = metadata?.get("tachiyomix.extensionLib")?.toString()
             ?: metadata?.get("tachiyomi.extension-lib")?.toString()
         val fingerprint = signingFingerprint(info)
         val trusted = fingerprint != null && isTrusted(fingerprint)
-        val apiSupported = apiVersion?.toDoubleOrNull()?.let { it >= 1.0 && it <= 1.6 } == true
+        val apiSupported = apiVersion?.toDoubleOrNull() == 1.6
         val status = when {
             fingerprint == null || !trusted -> "untrusted"
             className.isNullOrBlank() || !apiSupported -> "incompatible"
