@@ -20,7 +20,7 @@ class _OfflineReaderPageState extends State<OfflineReaderPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
-    appBar: AppBar(backgroundColor: Colors.black, title: Text(widget.chapterName, maxLines: 1, overflow: TextOverflow.ellipsis)),
+    appBar: AppBar(backgroundColor: Colors.black, title: Text(widget.title + ' · ' + widget.chapterName, maxLines: 1, overflow: TextOverflow.ellipsis)),
     body: Stack(children: [
       PageView.builder(
         controller: _controller,
