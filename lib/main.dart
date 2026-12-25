@@ -4,6 +4,7 @@ import 'data/suwayomi_api.dart';
 import 'data/manga_library_store.dart';
 import 'data/reading_progress_store.dart';
 import 'data/chapter_download_store.dart';
+import 'data/manga_kan_notifications.dart';
 import 'theme/app_theme.dart';
 import 'features/reader_page.dart';
 import 'features/native_source_hub.dart';
@@ -18,6 +19,7 @@ const _muted = Color(0xFFAAA1B9);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final preferences = await SharedPreferences.getInstance();
+  await MangaKanNotifications.initialize();
   runApp(MangaKanApp(
     preferences: preferences,
     themeController: MangaKanThemeController(preferences),
@@ -1250,6 +1252,42 @@ class _MangaKanShellState extends State<MangaKanShell> {
           )),
           const SizedBox(height: 12),
           Text('Your theme and colour choices are saved on this device.', style: TextStyle(color: _muted, fontSize: 11)),
+        ]),
+      ),
+      const SizedBox(height: 16),
+      LiquidGlass(
+        padding: const EdgeInsets.all(18),
+        radius: 20,
+        blur: 18,
+        opacity: .72,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('External notifications', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 5),
+          const Text('Get Manga_kan release and development news in your phone notification tray, even when the app is closed.', style: TextStyle(color: _muted, fontSize: 12, height: 1.45)),
+          const SizedBox(height: 8),
+          StatefulBuilder(builder: (context, setNotificationState) {
+            final enabled = widget.preferences.getBool('manga_kan_external_notifications_enabled_v1') ?? false;
+            return SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Background update alerts', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+              subtitle: Text(enabled ? 'Checks for updates about every 6 hours.' : 'Currently off.', style: const TextStyle(color: _muted, fontSize: 11)),
+              value: enabled,
+              onChanged: (value) async {
+                if (value) {
+                  final granted = await MangaKanNotifications.enable();
+                  if (!context.mounted) return;
+                  if (!granted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Notification permission was not granted.')),
+                    );
+                  }
+                } else {
+                  await MangaKanNotifications.disable();
+                }
+                setNotificationState(() {});
+              },
+            );
+          }),
         ]),
       ),
       const SizedBox(height: 16),
