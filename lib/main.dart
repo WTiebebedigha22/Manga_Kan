@@ -545,7 +545,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                   color: themeController.accent,
-                  child: const Text('MANGA_KAN FEATURED', style: TextStyle(color: Colors.black, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                  child: Text('MANGA_KAN FEATURED', style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1)),
                 ),
                 const SizedBox(height: 13),
                 Text(
@@ -594,10 +594,10 @@ class _MangaKanShellState extends State<MangaKanShell> {
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: -.3)),
             const SizedBox(height: 3),
-            Text(subtitle, style: const TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10)),
+            Text(subtitle, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10)),
           ])),
           if (action != null)
-            TextButton(onPressed: onAction, child: Text(action, style: const TextStyle(color: themeController.accent, fontSize: 10, fontWeight: FontWeight.w900))),
+            TextButton(onPressed: onAction, child: Text(action, style: TextStyle(color: themeController.accent, fontSize: 10, fontWeight: FontWeight.w900))),
         ]),
       );
 
@@ -612,8 +612,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
             child: Row(children: [
               Container(
                 width: 54, height: 54,
-                decoration: BoxDecoration(color: const Color(0xFFF47521).withOpacity(.14), borderRadius: BorderRadius.circular(5)),
-                child: const Icon(Icons.travel_explore_rounded, color: themeController.accent, size: 27),
+                decoration: BoxDecoration(color: themeController.accent.withOpacity(.14), borderRadius: BorderRadius.circular(12)),
+                child: Icon(Icons.travel_explore_rounded, color: themeController.accent, size: 27),
               ),
               const SizedBox(width: 14),
               const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
