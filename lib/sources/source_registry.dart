@@ -2,6 +2,7 @@ import 'extension_platform.dart';
 import 'extension_source_adapter.dart';
 import 'models/source_models.dart';
 import 'source_adapter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Unified registry for native Dart adapters and Android extension adapters.
 class SourceRegistry {
@@ -16,6 +17,10 @@ class SourceRegistry {
   final Map<String, SourceAdapter> _adapters = {};
   List<ExtensionDescriptor> _extensions = const [];
   final Set<String> _extensionSourceIds = {};
+  static const _defaultSourceKey = 'manga_kan.default_source_id';
+  String? _defaultSourceId;
+  String? get defaultSourceId => _defaultSourceId;
+  SourceAdapter? get defaultSource => _defaultSourceId == null ? null : _adapters[_defaultSourceId];
 
   List<SourceAdapter> get all => List.unmodifiable(_adapters.values);
   List<SourceAdapter> get enabled => all;
@@ -28,7 +33,58 @@ class SourceRegistry {
     _adapters[key] = adapter;
   }
 
-  bool unregister(String id) => _adapters.remove(id) != null;
+  bool unregister(String id) {
+    final removed = _adapters.remove(id) != null;
+    if (removed && _defaultSourceId == id) {
+      _defaultSourceId = _adapters.isEmpty ? null : _adapters.keys.first;
+    }
+    return removed;
+  }
+
+  /// Restores the user's preferred executable source, falling back safely
+  /// when that source is no longer available.
+  Future<void> restoreDefaultSource() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_defaultSourceKey);
+    _defaultSourceId = saved != null && _adapters.containsKey(saved)
+        ? saved
+        : (_adapters.containsKey(_defaultSourceId)
+            ? _defaultSourceId
+            : (_adapters.isEmpty ? null : _adapters.keys.first));
+    if (_defaultSourceId != null && saved != _defaultSourceId) {
+      await prefs.setString(_defaultSourceKey, _defaultSourceId!);
+    }
+  }
+
+  Future<bool> setDefaultSource(String sourceId) async {
+    if (!_adapters.containsKey(sourceId)) return false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_defaultSourceKey, sourceId);
+    _defaultSourceId = sourceId;
+    return true;
+  }
+
+  Future<SourcePage> popularDefault({int page = 1}) =>
+      _requireDefault().getPopular(page: page);
+
+  Future<SourcePage> latestDefault({int page = 1}) {
+    final source = _requireDefault();
+    if (!source.supportsLatest) {
+      throw UnsupportedError('${source.name} does not support latest updates.');
+    }
+    return source.getLatest(page: page);
+  }
+
+  Future<SourcePage> searchDefault(String query, {int page = 1}) =>
+      _requireDefault().search(query, page: page);
+
+  SourceAdapter _requireDefault() {
+    final source = defaultSource;
+    if (source == null) {
+      throw StateError('No executable manga source is available. Add a supported source or choose an available source.');
+    }
+    return source;
+  }
 
   Future<void> trustExtensionFingerprint(String fingerprint) =>
       _extensionPlatform.trustExtension(fingerprint);
