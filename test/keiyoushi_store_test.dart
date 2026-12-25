@@ -117,6 +117,50 @@ void main() {
     expect(store.extensions.single.apkUrl, 'https://example.org/apk/a.apk');
   });
 
+  test('accepts JSON extension lists served from an index.pb URL', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((_) async =>
+      http.Response(jsonEncode([
+        {'name': 'Demo', 'pkg': 'example.demo', 'version': '1.0', 'sources': []}
+      ]), 200)));
+    addTearDown(client.close);
+    final store = await client.fetch(indexUrl: 'https://example.org/index.pb');
+    expect(store.extensions.single.packageName, 'example.demo');
+  });
+
+  test('reports an HTML page instead of a misleading protobuf wire error', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((_) async =>
+      http.Response('<!doctype html><html><body>Not found</body></html>', 200)));
+    addTearDown(client.close);
+    await expectLater(
+      client.fetch(indexUrl: 'https://example.org/index.pb'),
+      throwsA(isA<KeiyoushiStoreException>().having(
+        (error) => error.message, 'message', contains('web page'))),
+    );
+  });
+
+
+  test('normalizes GitHub blob repository URLs and loads JSON fallback when protobuf is invalid', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      expect(request.url.host, 'raw.githubusercontent.com');
+      if (request.url.path.endsWith('/repo.json')) {
+        return http.Response(jsonEncode({'index_v2': 'index.pb', 'meta': {'name': 'GitHub Mirror'}}), 200);
+      }
+      if (request.url.path.endsWith('/index.pb')) {
+        return http.Response.bytes([0x0f], 200);
+      }
+      expect(request.url.path, '/owner/extensions/repo/index.min.json');
+      return http.Response(jsonEncode([
+        {'name': 'MangaDex', 'pkg': 'example.mangadex', 'sources': []}
+      ]), 200);
+    }));
+    addTearDown(client.close);
+    final store = await client.fetchRepository(
+      'https://github.com/owner/extensions/blob/repo/repo.json',
+    );
+    expect(store.name, 'GitHub Mirror');
+    expect(store.extensions.single.name, 'MangaDex');
+  });
+
   test('rejects non-HTTPS repository URLs', () async {
     final client = KeiyoushiStoreClient(client: MockClient((_) async => http.Response('', 200)));
     addTearDown(client.close);

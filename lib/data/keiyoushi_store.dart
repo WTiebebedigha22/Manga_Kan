@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 
 /// Legacy default URL retained for backwards-compatible callers.
 const keiyoushiIndexUrl =
-    'https://github.com/keiyoushi/extensions/raw/repo/index.pb';
+    'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb';
 
 class KeiyoushiStore {
   const KeiyoushiStore({
@@ -70,7 +70,8 @@ class KeiyoushiStoreClient {
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       throw const KeiyoushiStoreException('Enter a valid HTTPS repository URL.');
     }
-    final response = await _get(uri);
+    final sourceUri = _normalizeRepositoryUri(uri);
+    final response = await _get(sourceUri);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw KeiyoushiStoreException('Repository returned HTTP ${response.statusCode}.');
     }
@@ -78,8 +79,8 @@ class KeiyoushiStoreClient {
     dynamic decoded;
     try { decoded = jsonDecode(body); } catch (_) {
       // Mihon users may paste an index.pb URL directly instead of repo.json.
-      if (uri.path.toLowerCase().endsWith('.pb')) {
-        return fetch(indexUrl: uri.toString());
+      if (sourceUri.path.toLowerCase().endsWith('.pb')) {
+        return fetch(indexUrl: sourceUri.toString());
       }
       throw const KeiyoushiStoreException('URL is neither a valid repo.json nor an index.pb catalogue.');
     }
@@ -87,7 +88,7 @@ class KeiyoushiStoreClient {
       return _parseJsonCatalogue(decoded, uri);
     }
     if (decoded is! Map<String, dynamic>) {
-      if (uri.path.toLowerCase().endsWith('.pb')) {
+      if (sourceUri.path.toLowerCase().endsWith('.pb')) {
         return fetch(indexUrl: uri.toString());
       }
       throw const KeiyoushiStoreException('Repository must be a JSON object or extension catalogue array.');
@@ -99,7 +100,7 @@ class KeiyoushiStoreClient {
     if (index is! String || index.isEmpty) {
       throw const KeiyoushiStoreException('This repo.json has no index_v2/index URL.');
     }
-    final indexUri = uri.resolve(index);
+    final indexUri = sourceUri.resolve(index);
     final store = await fetch(indexUrl: indexUri.toString());
     final meta = decoded['meta'];
     if (meta is Map<String, dynamic>) {
@@ -194,12 +195,38 @@ class KeiyoushiStoreClient {
   }
 
   Future<KeiyoushiStore> fetch({String indexUrl = keiyoushiIndexUrl}) async {
-    final uri = Uri.parse(indexUrl);
+    final uri = _normalizeRepositoryUri(Uri.parse(indexUrl));
     final response = await _get(uri);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw KeiyoushiStoreException('Catalogue returned HTTP ${response.statusCode}.');
     }
-    final index = _ProtoMessage(response.bodyBytes);
+    final bytes = response.bodyBytes;
+    final first = bytes.indexWhere((byte) => byte != 0x20 && byte != 0x09 && byte != 0x0a && byte != 0x0d);
+    if (first < 0) {
+      throw const KeiyoushiStoreException('The extension catalogue is empty.');
+    }
+    // A few mirrors publish the extension list as JSON while retaining an
+    // index.pb URL. Detect that format before handing bytes to the protobuf
+    // decoder; otherwise an HTML/JSON response can masquerade as wire type 7.
+    if (bytes[first] == 0x7b || bytes[first] == 0x5b) {
+      try {
+        final decoded = jsonDecode(utf8.decode(bytes, allowMalformed: true));
+        if (decoded is List) return _parseJsonCatalogue(decoded, uri);
+        if (decoded is Map<String, dynamic>) {
+          final entries = decoded['extensions'];
+          if (entries is List) return _parseJsonCatalogue(entries, uri, metadata: decoded);
+        }
+      } catch (_) {
+        throw const KeiyoushiStoreException('The repository returned invalid JSON instead of a valid protobuf index.');
+      }
+      throw const KeiyoushiStoreException('The JSON catalogue does not contain an extensions list.');
+    }
+    final prefix = utf8.decode(bytes.sublist(first, bytes.length > first + 160 ? first + 160 : bytes.length), allowMalformed: true).trimLeft().toLowerCase();
+    if (prefix.startsWith('<!doctype html') || prefix.startsWith('<html') || prefix.startsWith('<?xml')) {
+      throw const KeiyoushiStoreException('The repository URL returned a web page, not an extension catalogue. Use the raw index.pb or repo.json URL.');
+    }
+    try {
+    final index = _ProtoMessage(bytes);
     final name = index.string(1);
     final badge = index.string(2);
     final key = index.string(3);
@@ -223,6 +250,33 @@ class KeiyoushiStoreClient {
       indexUrl: indexUrl,
       extensions: List.unmodifiable(_parseExtensionList(list)),
     );
+    } catch (error) {
+      // Keiyoushi also publishes JSON catalogues. If a mirror serves a
+      // protobuf variant this lightweight reader cannot decode, try the
+      // sibling JSON indexes before reporting a wire-format error.
+      for (final name in const ['index.min.json', 'index.json']) {
+        try {
+          final fallback = uri.resolve(name);
+          final result = await fetch(indexUrl: fallback.toString());
+          if (result.extensions.isNotEmpty) return result;
+        } catch (_) {
+          // Try the next published catalogue representation.
+        }
+      }
+      throw KeiyoushiStoreException(
+        'Could not read this repository catalogue ($error). Tried index.min.json and index.json fallbacks; verify the repository URL or choose a supported catalogue.',
+      );
+    }
+  }
+
+  Uri _normalizeRepositoryUri(Uri uri) {
+    if (uri.host != 'github.com') return uri;
+    final parts = uri.pathSegments.where((part) => part.isNotEmpty).toList();
+    if (parts.length >= 5 && (parts[2] == 'blob' || parts[2] == 'raw')) {
+      return Uri.https('raw.githubusercontent.com',
+        '/${parts[0]}/${parts[1]}/${parts[3]}/${parts.skip(4).join('/')}');
+    }
+    return uri;
   }
 
   Future<_ProtoMessage> _fetchMessage(Uri uri) async {
@@ -345,7 +399,7 @@ class _ProtoMessage {
         yield _ProtoField(number, wire, Uint8List.sublistView(_bytes, offset, offset + size));
         offset += size;
       } else {
-        throw KeiyoushiStoreException('Unsupported protobuf wire type: $wire.');
+        throw KeiyoushiStoreException('Invalid protobuf wire type $wire at byte $offset. The response is not a valid index.pb file; verify that the repository URL points to the raw catalogue, not a GitHub webpage or APK.');
       }
     }
   }
