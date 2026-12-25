@@ -182,7 +182,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
     final accent = theme.colorScheme.primary;
     final panel = theme.colorScheme.surface;
     final muted = theme.colorScheme.onSurfaceVariant;
-    return Column(children: [
+    return ListView(padding: EdgeInsets.zero, children: [
     Padding(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
       child: Row(children: [
@@ -237,9 +237,9 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
       Expanded(child: Text('${_extensions.length} extensions across ${_stores.length} repositories', style: TextStyle(color: muted, fontSize: 10))),
       FilterChip(label: const Text('Show NSFW'), selected: _showNsfw, onSelected: (v) => setState(() => _showNsfw = v), visualDensity: VisualDensity.compact),
     ])),
-    Expanded(child: _extensions.isEmpty
-      ? Center(child: Text(_repositories.isEmpty ? 'Add a repository to browse extensions.' : 'No extensions loaded yet.', style: TextStyle(color: muted, fontSize: 12)))
-      : ListView.builder(padding: const EdgeInsets.fromLTRB(14, 4, 14, 24), itemCount: _extensions.length, itemBuilder: (context, i) {
+    _extensions.isEmpty
+      ? Padding(padding: const EdgeInsets.symmetric(vertical: 36), child: Center(child: Text(_repositories.isEmpty ? 'Add a repository to browse extensions.' : 'No extensions loaded yet.', style: TextStyle(color: muted, fontSize: 12))))
+      : ListView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(14, 4, 14, 24), itemCount: _extensions.length, itemBuilder: (context, i) {
           final ext = _extensions[i];
           return Card(color: panel, child: ExpansionTile(
             leading: CircleAvatar(backgroundColor: accent.withOpacity(.16), child: Text(ext.name.isEmpty ? '?' : ext.name[0].toUpperCase(), style: TextStyle(color: accent))),
@@ -257,18 +257,10 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
               Builder(builder: (context) {
                 final store = _storeForExtension(ext);
                 final installed = _installedFor(ext.packageName);
-                return Row(children: [
-                  Expanded(child: Text(
-                    installed?.reason ?? (installed == null ? 'Catalogue metadata only. Installation requires an Android APK and a valid repository signing key.' : 'Installed package status: ' + installed.status),
-                    style: TextStyle(color: installed == null ? muted : theme.colorScheme.error, fontSize: 10),
-                  )),
-                  if (installed == null)
-                    TextButton.icon(
-                      onPressed: store == null || _installingPackages.contains(ext.packageName) ? null : () => _installExtension(store, ext),
-                      icon: _installingPackages.contains(ext.packageName) ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.install_mobile_outlined, size: 16),
-                      label: const Text('Install'),
-                    ),
-                ]);
+                return Align(alignment: Alignment.centerLeft, child: Text(
+                  installed?.reason ?? (installed == null ? 'Repository entry found. Source execution is not available until the compatible runtime is bundled.' : 'Installed package status: ' + installed.status),
+                  style: TextStyle(color: installed == null ? muted : theme.colorScheme.error, fontSize: 10),
+                ));
               }),
             ]))],
           ));
