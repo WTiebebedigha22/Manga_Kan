@@ -65,6 +65,93 @@ void main() {
   });
 
 
+  test('uses GitHub API for the github.com/raw URL saved in the app', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      if (request.url.host == 'github.com') {
+        throw const SocketException('raw host unavailable');
+      }
+      expect(request.url.host, 'api.github.com');
+      expect(request.url.path,
+          '/repos/keiyoushi/extensions/contents/index.pb');
+      expect(request.url.queryParameters['ref'], 'repo');
+      return http.Response.bytes(_message([
+        _stringField(1, 'Keiyoushi API Store'),
+        _messageField(4, _message([])),
+        _messageField(101, _message([])),
+      ]), 200);
+    }));
+    addTearDown(client.close);
+
+    final store = await client.fetchRepository(
+      'https://github.com/keiyoushi/extensions/raw/repo/index.pb',
+    );
+    expect(store.name, 'Keiyoushi API Store');
+  });
+
+  test('uses GitHub API when the configured GitHub URL returns HTTP error', () async {
+    final attemptedHosts = <String>[];
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      attemptedHosts.add(request.url.host);
+      if (request.url.host == 'github.com') {
+        return http.Response('Not found', 404);
+      }
+      expect(request.url.host, 'api.github.com');
+      return http.Response.bytes(_message([
+        _stringField(1, 'HTTP Fallback Store'),
+        _messageField(4, _message([])),
+        _messageField(101, _message([])),
+      ]), 200);
+    }));
+    addTearDown(client.close);
+
+    final store = await client.fetchRepository(
+      'https://github.com/keiyoushi/extensions/raw/repo/index.pb',
+    );
+    expect(store.name, 'HTTP Fallback Store');
+    expect(attemptedHosts, ['github.com', 'api.github.com']);
+  });
+
+  test('reports both HTTP failures when GitHub API also rejects the request', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      if (request.url.host == 'github.com') return http.Response('Not found', 404);
+      return http.Response('Forbidden', 403);
+    }));
+    addTearDown(client.close);
+
+    await expectLater(
+      client.fetchRepository(
+        'https://github.com/keiyoushi/extensions/raw/repo/index.pb',
+      ),
+      throwsA(isA<KeiyoushiStoreException>().having(
+        (error) => error.message,
+        'message',
+        allOf(contains('HTTP 404'), contains('HTTP 403'), contains('api.github.com')),
+      )),
+    );
+  });
+
+  test('reports original and API errors without trying jsDelivr', () async {
+    final attemptedHosts = <String>[];
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      attemptedHosts.add(request.url.host);
+      throw SocketException('DNS failed for ${request.url.host}');
+    }));
+    addTearDown(client.close);
+
+    await expectLater(
+      client.fetchRepository(
+        'https://github.com/keiyoushi/extensions/raw/repo/index.pb',
+      ),
+      throwsA(
+        isA<KeiyoushiStoreException>()
+            .having((error) => error.message, 'message',
+                allOf(contains('github.com'), contains('api.github.com'),
+                    isNot(contains('cdn.jsdelivr.net')))),
+      ),
+    );
+    expect(attemptedHosts, ['github.com', 'api.github.com', 'github.com', 'api.github.com']);
+  });
+
   test('loads a direct Mihon index.json catalogue', () async {
     final client = KeiyoushiStoreClient(client: MockClient((request) async {
       expect(request.url.path, '/repo/index.json');
@@ -158,6 +245,65 @@ void main() {
     expect(extension.contentWarning, KeiyoushiContentWarning.mixed);
     expect(extension.sources.single.id, 9124545289113350724);
     expect(extension.sources.single.homeUrl, 'https://achymanga.online');
+  });
+
+
+  test('decompresses the gzip-compressed Keiyoushi index.pb catalogue', () async {
+    final index = gzip.encode(_message([
+      _stringField(1, 'Compressed Keiyoushi'),
+      _stringField(2, 'KEI'),
+      _messageField(4, _message([])),
+      _messageField(101, _message([])),
+    ]));
+    expect(index.take(2).toList(), [0x1f, 0x8b]);
+    final client = KeiyoushiStoreClient(client: MockClient((_) async =>
+      http.Response.bytes(index, 200)));
+    addTearDown(client.close);
+
+    final store = await client.fetchRepository(
+      'https://example.org/index.pb',
+    );
+    expect(store.name, 'Compressed Keiyoushi');
+    expect(store.badgeLabel, 'KEI');
+  });
+
+  test('falls back to index.min.json when protobuf catalogue returns 404', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      if (request.url.path.endsWith('index.pb')) {
+        return http.Response('not found', 404);
+      }
+      if (request.url.path.endsWith('index.min.json')) {
+        return http.Response(jsonEncode({
+          'name': 'JSON fallback repo',
+          'extensionList': {'extensions': [{
+            'name': 'Fallback Manga',
+            'packageName': 'eu.example.fallback',
+            'resources': {
+              'apkUrl': 'https://example.org/apk/fallback.apk',
+              'iconUrl': 'https://example.org/icon/fallback.png'
+            },
+            'versionCode': 12,
+            'versionName': '1.2',
+            'sources': [{
+              'id': '1234567890123',
+              'name': 'Fallback Source',
+              'language': 'en',
+              'homeUrl': 'https://example.org'
+            }]
+          }]}
+        }), 200);
+      }
+      return http.Response('unexpected URL: ${request.url}', 500);
+    }));
+    addTearDown(client.close);
+
+    final store = await client.fetchRepository(
+      'https://example.org/repo/index.pb',
+    );
+    expect(store.name, 'JSON fallback repo');
+    expect(store.extensions.single.name, 'Fallback Manga');
+    expect(store.extensions.single.iconUrl, 'https://example.org/icon/fallback.png');
+    expect(store.extensions.single.sources.single.id, 1234567890123);
   });
 
   test('rejects non-HTTPS repository URLs', () async {

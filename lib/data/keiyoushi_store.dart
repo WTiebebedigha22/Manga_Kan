@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show gzip;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -69,6 +71,9 @@ class KeiyoushiStoreClient {
     final uri = Uri.tryParse(repositoryUrl.trim());
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       throw const KeiyoushiStoreException('Enter a valid HTTPS repository URL.');
+    }
+    if (uri.path.toLowerCase().endsWith('.pb')) {
+      return fetch(indexUrl: uri.toString());
     }
     final response = await _get(uri);
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -228,11 +233,19 @@ class KeiyoushiStoreClient {
 
   Future<KeiyoushiStore> fetch({String indexUrl = keiyoushiIndexUrl}) async {
     final uri = Uri.parse(indexUrl);
-    final response = await _get(uri);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw KeiyoushiStoreException('Catalogue returned HTTP ${response.statusCode}.');
+    late final http.Response response;
+    try {
+      response = await _get(uri);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw KeiyoushiStoreException('Catalogue returned HTTP ${response.statusCode}.');
+      }
+    } catch (error) {
+      // JSON is a transport fallback only. A successfully downloaded but
+      // malformed protobuf must remain a visible decoding error.
+      if (!_isJsonFallbackEligible(error)) rethrow;
+      return _fetchJsonFallback(uri, error);
     }
-    final index = _ProtoMessage(response.bodyBytes);
+    final index = _ProtoMessage(await _decodeProtobuf(response.bodyBytes));
     final name = index.string(1);
     final badge = index.string(2);
     final key = index.string(3);
@@ -263,51 +276,82 @@ class KeiyoushiStoreClient {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw KeiyoushiStoreException('Extension list returned HTTP ${response.statusCode}.');
     }
-    return _ProtoMessage(response.bodyBytes);
+    return _ProtoMessage(await _decodeProtobuf(response.bodyBytes));
   }
 
-  /// Try the original URL first, then GitHub's API host, and finally jsDelivr.
-  /// This avoids making jsDelivr the only fallback when a network blocks its DNS.
+  /// Try the configured URL, then GitHub's API. Do not silently route
+  /// requests through jsDelivr: that hid the useful failure on affected devices.
   Future<http.Response> _get(Uri uri) async {
+    http.Response? originalResponse;
+    Object? originalError;
     try {
-      return await _client.get(uri, headers: const {
+      final response = await _client.get(uri, headers: const {
         'accept': 'application/octet-stream, application/json',
       }).timeout(const Duration(seconds: 30));
-    } catch (originalError) {
-      final apiFallback = _githubApiFallback(uri);
-      if (apiFallback != null) {
-        try {
-          return await _client.get(apiFallback, headers: const {
-            'accept': 'application/vnd.github.raw',
-            'x-github-api-version': '2022-11-28',
-          }).timeout(const Duration(seconds: 30));
-        } catch (_) {
-          // Try the CDN only after the GitHub API host has also failed.
-        }
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return response;
       }
-      final cdnFallback = _jsDelivrFallback(uri);
-      if (cdnFallback != null) {
-        try {
-          return await _client.get(cdnFallback, headers: const {
-            'accept': 'application/octet-stream, application/json',
-          }).timeout(const Duration(seconds: 30));
-        } catch (_) {
-          // Keep the first failure; the UI will show which configured host failed.
-        }
-      }
-      rethrow;
+      originalResponse = response;
+      originalError = 'HTTP ${response.statusCode}';
+    } catch (error) {
+      originalError = error;
     }
+
+    final apiFallback = _githubApiFallback(uri);
+    if (apiFallback == null) {
+      if (originalResponse != null) return originalResponse;
+      throw KeiyoushiStoreException(
+        'Could not load repository from ${uri.host}: $originalError',
+      );
+    }
+
+    late final http.Response apiResponse;
+    try {
+      apiResponse = await _client.get(apiFallback, headers: const {
+        'accept': 'application/vnd.github.raw',
+        'x-github-api-version': '2022-11-28',
+      }).timeout(const Duration(seconds: 30));
+    } catch (apiError) {
+      throw KeiyoushiStoreException(
+        'Repository request failed. Original host (${uri.host}): '
+        '$originalError. GitHub API (api.github.com): $apiError',
+      );
+    }
+    if (apiResponse.statusCode < 200 || apiResponse.statusCode >= 300) {
+      throw KeiyoushiStoreException(
+        'Repository request failed. Original host (${uri.host}): '
+        '$originalError. GitHub API (api.github.com): HTTP ${apiResponse.statusCode}.',
+      );
+    }
+    return apiResponse;
   }
 
   Uri? _githubApiFallback(Uri uri) {
     final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
-    if (uri.host != 'raw.githubusercontent.com' || segments.length < 4) {
+    String? owner;
+    String? repository;
+    String? branch;
+    String? path;
+
+    if (uri.host == 'raw.githubusercontent.com' && segments.length >= 4) {
+      owner = segments[0];
+      repository = segments[1];
+      branch = segments[2];
+      path = segments.skip(3).join('/');
+    } else if (uri.host == 'github.com' &&
+        segments.length >= 5 &&
+        segments[2] == 'raw') {
+      // Supports the exact /owner/repo/raw/branch/path URL used in the app.
+      owner = segments[0];
+      repository = segments[1];
+      branch = segments[3];
+      path = segments.skip(4).join('/');
+    }
+
+    if (owner == null || repository == null || branch == null ||
+        path == null || path.isEmpty) {
       return null;
     }
-    final owner = segments[0];
-    final repository = segments[1];
-    final branch = segments[2];
-    final path = segments.skip(3).join('/');
     return Uri.https(
       'api.github.com',
       '/repos/$owner/$repository/contents/$path',
@@ -315,35 +359,45 @@ class KeiyoushiStoreClient {
     );
   }
 
-  Uri? _jsDelivrFallback(Uri uri) {
-    final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
-    if (uri.host == 'raw.githubusercontent.com' && segments.length >= 4) {
-      final owner = segments[0];
-      final repository = segments[1];
-      final branch = segments[2];
-      final path = segments.skip(3).join('/');
-      return Uri.https(
-        'cdn.jsdelivr.net',
-        '/gh/$owner/$repository@$branch/$path',
-        uri.queryParameters.isEmpty ? null : uri.queryParameters,
-      );
-    }
+  bool _isJsonFallbackEligible(Object error) {
+    final message = error.toString().toLowerCase();
+    return message.contains('404') ||
+        message.contains('socketexception') ||
+        message.contains('failed host lookup') ||
+        message.contains('clientexception') ||
+        message.contains('timeoutexception') ||
+        message.contains('connection refused') ||
+        message.contains('connection reset');
+  }
 
-    // GitHub's /owner/repo/raw/branch/path URLs may redirect to raw.githubusercontent.com.
-    if (uri.host == 'github.com' &&
-        segments.length >= 5 &&
-        segments[2] == 'raw') {
-      final owner = segments[0];
-      final repository = segments[1];
-      final branch = segments[3];
-      final path = segments.skip(4).join('/');
-      return Uri.https(
-        'cdn.jsdelivr.net',
-        '/gh/$owner/$repository@$branch/$path',
-        uri.queryParameters.isEmpty ? null : uri.queryParameters,
+  Future<KeiyoushiStore> _fetchJsonFallback(Uri protobufUri, Object originalError) async {
+    final segments = [...protobufUri.pathSegments];
+    if (segments.isEmpty || !segments.last.toLowerCase().endsWith('.pb')) {
+      throw KeiyoushiStoreException('Protobuf catalogue unavailable: $originalError');
+    }
+    segments[segments.length - 1] = 'index.min.json';
+    final jsonUri = protobufUri.replace(pathSegments: segments);
+    try {
+      final response = await _get(jsonUri);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw KeiyoushiStoreException('JSON catalogue returned HTTP ${response.statusCode}.');
+      }
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is List) return _parseJsonCatalogue(decoded, jsonUri);
+      if (decoded is Map<String, dynamic>) {
+        final extensionList = decoded['extensionList'];
+        if (extensionList is Map && extensionList['extensions'] is List) {
+          return _parseJsonCatalogue(extensionList['extensions'] as List, jsonUri, metadata: decoded);
+        }
+        final extensions = decoded['extensions'];
+        if (extensions is List) return _parseJsonCatalogue(extensions, jsonUri, metadata: decoded);
+      }
+      throw const KeiyoushiStoreException('JSON fallback has an unsupported catalogue structure.');
+    } catch (error) {
+      throw KeiyoushiStoreException(
+        'Protobuf catalogue unavailable ($originalError); JSON fallback failed ($error).',
       );
     }
-    return null;
   }
 
   List<KeiyoushiExtension> _parseExtensionList(_ProtoMessage list) =>
@@ -377,6 +431,30 @@ class KeiyoushiStoreException implements Exception {
   final String message;
   @override
   String toString() => message;
+}
+
+/// Keiyoushi publishes index.pb as a gzip-compressed protobuf file.
+/// GitHub's raw/Contents endpoints return those stored bytes without decoding
+/// the file-level compression, so unwrap gzip before parsing protobuf fields.
+Future<List<int>> _decodeProtobuf(List<int> bytes) async {
+  if (bytes.length < 2 || bytes[0] != 0x1f || bytes[1] != 0x8b) {
+    return bytes;
+  }
+  const maxExpandedBytes = 50 * 1024 * 1024;
+  final output = <int>[];
+  try {
+    await for (final chunk in gzip.decoder.bind(Stream<List<int>>.value(bytes))) {
+      if (output.length + chunk.length > maxExpandedBytes) {
+        throw const KeiyoushiStoreException(
+          'Decompressed repository catalogue exceeds the 50 MB safety limit.',
+        );
+      }
+      output.addAll(chunk);
+    }
+    return output;
+  } on FormatException catch (error) {
+    throw KeiyoushiStoreException('Could not decompress repository catalogue: $error');
+  }
 }
 
 class _ProtoMessage {

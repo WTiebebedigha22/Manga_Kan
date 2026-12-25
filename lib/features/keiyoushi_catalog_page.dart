@@ -115,15 +115,29 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
         IconButton(tooltip: 'Refresh all', onPressed: _repositories.isEmpty ? null : () { for (final r in _repositories) { _refresh(r); } }, icon: const Icon(Icons.refresh_rounded)),
       ]),
     ),
+    Padding(padding: const EdgeInsets.fromLTRB(18, 4, 18, 10), child: TextField(
+      controller: _searchController,
+      textInputAction: TextInputAction.search,
+      scrollPadding: const EdgeInsets.only(bottom: 180),
+      onChanged: (v) => setState(() => _query = v),
+      decoration: InputDecoration(
+        hintText: 'Search repository catalogues…',
+        prefixIcon: const Icon(Icons.search_rounded),
+        suffixIcon: _query.isEmpty ? null : IconButton(
+          onPressed: () { _searchController.clear(); setState(() => _query = ''); },
+          icon: const Icon(Icons.close_rounded),
+        ),
+      ),
+    )),
     Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _lavender.withOpacity(.15))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('ADD REPOSITORY', style: TextStyle(color: _lavender, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
-        TextField(controller: _nameController, decoration: const InputDecoration(labelText: 'Name (optional)', hintText: 'My manga repository')),
+        TextField(controller: _nameController, textInputAction: TextInputAction.next, scrollPadding: const EdgeInsets.only(bottom: 180), decoration: const InputDecoration(labelText: 'Name (optional)', hintText: 'My manga repository')),
         const SizedBox(height: 6),
-        TextField(controller: _urlController, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Repository URL', hintText: 'https://example.com/repo.json or index.pb')),
+        TextField(controller: _urlController, textInputAction: TextInputAction.done, scrollPadding: const EdgeInsets.only(bottom: 180), keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Repository URL', hintText: 'https://example.com/repo.json or index.pb')),
         const SizedBox(height: 8),
         Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _addRepository, icon: const Icon(Icons.add), label: const Text('Add repository'))),
       ]),
@@ -149,11 +163,6 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
         ));
       }),
     ) else const Padding(padding: EdgeInsets.all(16), child: Text('No repositories added yet. Add a repo.json or index.pb URL above.', style: TextStyle(color: _muted, fontSize: 11))),
-    Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 6), child: TextField(
-      controller: _searchController, onChanged: (v) => setState(() => _query = v),
-      decoration: InputDecoration(hintText: 'Search extensions or sources', prefixIcon: const Icon(Icons.search_rounded),
-        suffixIcon: _query.isEmpty ? null : IconButton(onPressed: () { _searchController.clear(); setState(() => _query = ''); }, icon: const Icon(Icons.close_rounded))),
-    )),
     Padding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 6), child: Row(children: [
       Expanded(child: Text('${_extensions.length} extensions across ${_stores.length} repositories', style: const TextStyle(color: _muted, fontSize: 10))),
       FilterChip(label: const Text('Show NSFW'), selected: _showNsfw, onSelected: (v) => setState(() => _showNsfw = v), visualDensity: VisualDensity.compact),
