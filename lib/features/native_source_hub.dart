@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/manga_source.dart';
 import '../data/sources/mangadex_source.dart';
+import 'keiyoushi_catalog_page.dart';
 
 const _bg = Color(0xFF100D17);
 const _panel = Color(0xFF1C1726);
@@ -141,6 +142,13 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
               SizedBox(height: 4),
               Text('Select a live source and start reading.', style: TextStyle(color: _muted, fontSize: 12)),
             ])),
+            IconButton(
+              tooltip: 'Extension repositories',
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(body: SafeArea(child: KeiyoushiCatalogPage())),
+              )),
+              icon: const Icon(Icons.extension_outlined, color: _accent),
+            ),
             DropdownButton<String>(
               value: _languageCode,
               underline: const SizedBox.shrink(),
