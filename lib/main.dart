@@ -649,16 +649,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
     },
   );
 
-  Widget _discoverSectionHeader(String title, String subtitle, {String? action, VoidCallback? onAction}) =>
-      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: -.35)),
-          const SizedBox(height: 3),
-          Text(subtitle, style: const TextStyle(color: _muted, fontSize: 10)),
-        ])),
-        if (action != null)
-          TextButton(onPressed: onAction, child: Text(action, style: const TextStyle(color: _lavender, fontSize: 11))),
-      ]);
 
   Widget _recentReadCard(ReadingProgress item) {
     final progress = item.pageCount <= 0 ? 0.0 : ((item.pageIndex + 1) / item.pageCount).clamp(0.0, 1.0).toDouble();
