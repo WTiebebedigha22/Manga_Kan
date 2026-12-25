@@ -290,26 +290,46 @@ class KeiyoushiStoreClient {
   /// Fetches a repository URL, retrying GitHub-hosted files through jsDelivr
   /// when raw.githubusercontent.com cannot be resolved or reached.
   Future<http.Response> _get(Uri uri) async {
+    final fallback = _jsDelivrFallback(uri);
+    http.Response primary;
     try {
-      return await _client
+      primary = await _client
           .get(uri, headers: const {
             'accept': 'application/octet-stream, application/json',
+            'user-agent': 'Manga_kan/1.0 (repository catalogue)',
           })
-          .timeout(const Duration(seconds: 30));
-    } catch (error) {
-      final fallback = _jsDelivrFallback(uri);
+          .timeout(const Duration(seconds: 45));
+    } catch (_) {
       if (fallback == null) rethrow;
-      try {
-        return await _client
-            .get(fallback, headers: const {
-              'accept': 'application/octet-stream, application/json',
-            })
-            .timeout(const Duration(seconds: 30));
-      } catch (_) {
-        // Preserve the original error so callers can diagnose the failing host.
-        rethrow;
-      }
+      return _client
+          .get(fallback, headers: const {
+            'accept': 'application/octet-stream, application/json',
+            'user-agent': 'Manga_kan/1.0 (repository catalogue)',
+          })
+          .timeout(const Duration(seconds: 45));
     }
+
+    // GitHub's raw host can respond with an HTTP error even when its CDN
+    // mirror has the requested branch/file. Retry those responses as well as
+    // DNS/socket failures; previously only thrown network errors used fallback.
+    if (primary.statusCode >= 200 && primary.statusCode < 300) {
+      return primary;
+    }
+    if (fallback == null) return primary;
+    try {
+      final mirrored = await _client
+          .get(fallback, headers: const {
+            'accept': 'application/octet-stream, application/json',
+            'user-agent': 'Manga_kan/1.0 (repository catalogue)',
+          })
+          .timeout(const Duration(seconds: 45));
+      if (mirrored.statusCode >= 200 && mirrored.statusCode < 300) {
+        return mirrored;
+      }
+    } catch (_) {
+      // Keep the original HTTP response for a useful status-code error.
+    }
+    return primary;
   }
 
   Uri? _jsDelivrFallback(Uri uri) {
