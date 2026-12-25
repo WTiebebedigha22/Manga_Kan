@@ -35,6 +35,20 @@ class MangaDexSource extends JsonMangaSourceAdapter {
     return _parsePage(json);
   }
 
+  /// Recently uploaded manga, ordered by latest upload activity.
+  Future<SourcePage> latest({int page = 1}) async {
+    _validatePage(page);
+    final json = await getJson(_mangaUri({
+      'limit': '20',
+      'offset': '${(page - 1) * 20}',
+      'order[latestUploadedAt]': 'desc',
+      'includes[]': 'cover_art',
+      'availableTranslatedLanguage[]': 'en',
+      'contentRating[]': ['safe', 'suggestive'],
+    }));
+    return _parsePage(json);
+  }
+
   @override
   Future<SourcePage> search(String query, {int page = 1}) async {
     _validatePage(page);
