@@ -48,6 +48,32 @@ jobs:
       - name: Generate Android platform project
         run: flutter create --platforms=android --project-name=manga_kan --org=app.mangakan .
 
+      # Flutter's generated debug manifest grants internet access, but the
+      # release manifest must declare it explicitly for production networking.
+      - name: Ensure release internet permission
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          permission = "android.permission.INTERNET"
+          existing = {
+              node.get(android + "name")
+              for node in root.findall("uses-permission")
+          }
+          if permission not in existing:
+              node = ET.Element("uses-permission")
+              node.set(android + "name", permission)
+              root.insert(0, node)
+              tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          print(f"Verified {permission} in {manifest}")
+          PY
+
       - name: Resolve dependencies
         run: flutter pub get
 
@@ -57,8 +83,21 @@ jobs:
       - name: Run tests
         run: flutter test
 
-      - name: Build release APK
-        run: flutter build apk --release
+      - name: Build release APK (retry transient Maven throttling)
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            if flutter build apk --release; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "APK build failed after four attempts."
+              exit 1
+            fi
+            delay=$((attempt * 20))
+            echo "Build failed; retrying in ${delay}s to recover from transient repository throttling."
+            sleep "$delay"
+          done
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
