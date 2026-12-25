@@ -42,10 +42,6 @@ class MethodChannelExtensionPlatform implements ExtensionPlatform {
   }
 
   @override
-  Future<void> trustExtension(String fingerprint) async => _unsupported();
-  @override
-  Future<Map<String, Object?>> installExtension({required String url, required String packageName, required String expectedSigningFingerprint}) async => _unsupported();
-  @override
   Future<List<MangaCard>> fetchMangaList(String method, {required String sourceId, required int page, String? query}) async {
     _requireAndroid();
     final rows = await _channel.invokeListMethod<Object?>(method, {'sourceId': sourceId, 'page': page, 'query': query}) ?? const [];
@@ -92,6 +88,11 @@ class UnsupportedExtensionPlatform implements ExtensionPlatform {
   @override
   Future<List<ExtensionDescriptor>> getInstalledExtensions() async => const [];
   Never _unsupported() => throw UnsupportedError('Mihon APK extensions are supported on Android only.');
+  @override
+  Future<void> trustExtension(String fingerprint) async => _unsupported();
+  @override
+  Future<Map<String, Object?>> installExtension({required String url, required String packageName, required String expectedSigningFingerprint}) async => _unsupported();
+
   @override
   Future<List<MangaCard>> fetchMangaList(String method, {required String sourceId, required int page, String? query}) async => _unsupported();
   @override
