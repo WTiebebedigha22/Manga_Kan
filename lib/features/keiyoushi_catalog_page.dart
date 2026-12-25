@@ -4,10 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/keiyoushi_store.dart';
 
-const _violet = Color(0xFF9B75E8);
-const _lavender = Color(0xFFD7C4FF);
-const _muted = Color(0xFFAAA1B9);
-const _surface = Color(0xFF191522);
 const _repoKey = 'manga_kan.extension_repositories';
 
 /// User-managed Mihon/Tachiyomi-compatible repository catalogue manager.
@@ -153,7 +149,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
           ]),
         ));
       }),
-    ) else Padding(padding: const EdgeInsets.all(16), child: Text('No repositories added yet. Add a repo.json or index.pb URL above.', style: TextStyle(color: _muted, fontSize: 11))),
+    ) else Padding(padding: const EdgeInsets.all(16), child: Text('No repositories added yet. Add a repo.json or index.pb URL above.', style: TextStyle(color: muted, fontSize: 11))),
     Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 6), child: TextField(
       controller: _searchController, onChanged: (v) => setState(() => _query = v),
       decoration: InputDecoration(hintText: 'Search extensions or sources', prefixIcon: const Icon(Icons.search_rounded),
@@ -170,7 +166,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
           return Card(color: panel, child: ExpansionTile(
             leading: CircleAvatar(backgroundColor: accent.withOpacity(.16), child: Text(ext.name.isEmpty ? '?' : ext.name[0].toUpperCase(), style: TextStyle(color: accent))),
             title: Text(ext.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-            subtitle: Text('${ext.sources.length} sources · ${ext.versionName} · ${ext.packageName}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _muted, fontSize: 10)),
+            subtitle: Text('${ext.sources.length} sources · ${ext.versionName} · ${ext.packageName}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 10)),
             children: [Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Version ${ext.versionCode} · API ${ext.extensionLib}', style: TextStyle(color: accent, fontSize: 10)),
               const SizedBox(height: 8),
