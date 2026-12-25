@@ -649,7 +649,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
     },
   );
 
-) =>
+  Widget _discoverSectionHeader(String title, String subtitle, {String? action, VoidCallback? onAction}) =>
       Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: -.35)),
@@ -824,6 +824,65 @@ class _MangaKanShellState extends State<MangaKanShell> {
       ),
     );
   }
+
+  Widget _discoverEmptyStart() => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(19),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(18),
+      gradient: const LinearGradient(colors: [Color(0xFF2D203E), Color(0xFF1A1623)]),
+    ),
+    child: Row(children: [
+      const Icon(Icons.auto_awesome_rounded, color: _lavender, size: 30),
+      const SizedBox(width: 13),
+      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('A fresh world of stories awaits', style: TextStyle(fontWeight: FontWeight.w800)),
+        SizedBox(height: 4),
+        Text('Browse a catalogue and save your first favourite to personalise this page.', style: TextStyle(color: _muted, fontSize: 10, height: 1.4)),
+      ])),
+      FilledButton(onPressed: () => setState(() => _destination = _Destination.sources), child: const Text('Browse')),
+    ]),
+  );
+
+  Widget _discoverQuickLinks() => Wrap(spacing: 9, runSpacing: 9, children: [
+    _quickLink(Icons.collections_bookmark_outlined, 'Library', () => setState(() => _destination = _Destination.library)),
+    _quickLink(Icons.travel_explore_rounded, 'Sources', () => setState(() => _destination = _Destination.sources)),
+    _quickLink(Icons.download_for_offline_outlined, 'Downloads', () => setState(() => _destination = _Destination.downloads)),
+  ]);
+
+  Widget _quickLink(IconData icon, String label, VoidCallback onTap) => ActionChip(
+    avatar: Icon(icon, size: 15, color: _lavender),
+    label: Text(label, style: const TextStyle(fontSize: 10)),
+    onPressed: onTap,
+    backgroundColor: _surface,
+    side: BorderSide(color: Colors.white.withOpacity(.06)),
+  );
+
+  Future<void> _resumeReading(ReadingProgress item) async {
+    if (item.serverUrl.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This reading entry has no source server saved yet.')),
+      );
+      return;
+    }
+    _serverController.text = item.serverUrl;
+    final chapter = MangaChapter(
+      id: item.chapterId,
+      name: item.chapterName,
+      chapterNumber: 0,
+      pageCount: item.pageCount,
+    );
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => MangaReaderPage(
+        api: _api,
+        serverUrl: item.serverUrl,
+        chapter: chapter,
+        progressStore: _progressStore,
+        mangaTitle: item.mangaTitle,
+      ),
+    ));
+  }
+
 
   String _absoluteImageUrl(String path) {
     final base = _serverController.text.trim().replaceAll(RegExp(r'/+$'), '');
