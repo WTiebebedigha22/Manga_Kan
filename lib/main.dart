@@ -616,9 +616,9 @@ class _MangaKanShellState extends State<MangaKanShell> {
                 child: Icon(Icons.travel_explore_rounded, color: themeController.accent, size: 27),
               ),
               const SizedBox(width: 14),
-              const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Explore supported sources', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                SizedBox(height: 4),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Explore supported sources', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                const SizedBox(height: 4),
                 Text('Choose a catalogue to browse real titles, chapters and series.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10, height: 1.35)),
               ])),
               const Icon(Icons.chevron_right_rounded, color: Colors.white70),
