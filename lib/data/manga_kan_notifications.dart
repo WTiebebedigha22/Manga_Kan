@@ -20,7 +20,7 @@ class MangaKanNotifications {
       FlutterLocalNotificationsPlugin();
   static bool _initialized = false;
 
-  static Future<void> initialize() async {
+  static Future<void> initialize({bool scheduleIfEnabled = true}) async {
     if (!_initialized) {
       await _notifications.initialize(
         settings: const InitializationSettings(
@@ -30,7 +30,7 @@ class MangaKanNotifications {
       _initialized = true;
     }
     final preferences = await SharedPreferences.getInstance();
-    if (preferences.getBool(_enabledKey) == true) {
+    if (scheduleIfEnabled && preferences.getBool(_enabledKey) == true) {
       await _schedule();
     }
   }
@@ -129,7 +129,7 @@ void mangaKanBackgroundDispatcher() {
   Workmanager().executeTask((task, inputData) async {
     if (task != _taskName) return true;
     try {
-      await MangaKanNotifications.initialize();
+      await MangaKanNotifications.initialize(scheduleIfEnabled: false);
       await MangaKanNotifications.checkInBackground();
       return true;
     } catch (_) {
