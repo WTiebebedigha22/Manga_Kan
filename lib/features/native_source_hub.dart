@@ -9,6 +9,7 @@ import '../data/sources/mangadex_source.dart';
 import '../sources/mangadex_source_adapter.dart';
 import '../sources/source_registry.dart';
 import '../sources/models/source_models.dart' as source_models;
+import 'source_manga_details_page.dart';
 import 'keiyoushi_catalog_page.dart';
 
 const _bg = Color(0xFF100D17);
@@ -468,8 +469,22 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   ));
 
   void _details(DirectManga manga) => Navigator.of(context).push(MaterialPageRoute<void>(
-    builder: (_) => _NativeMangaDetails(source: _source, manga: manga,
-      saved: _library.containsKey(manga.id), onSave: () => _toggleLibrary(manga)),
+    builder: (_) => SourceMangaDetailsPage(
+      source: _sourceRegistry['mangadex']!,
+      manga: source_models.MangaCard(
+        sourceId: 'mangadex',
+        id: manga.id,
+        title: manga.title,
+        coverUrl: manga.coverUrl,
+        author: manga.author,
+        description: manga.description,
+        status: manga.status,
+        tags: manga.tags,
+        language: _languageCode,
+      ),
+      saved: _library.containsKey(manga.id),
+      onSave: () => _toggleLibrary(manga),
+    ),
   ));
 }
 
