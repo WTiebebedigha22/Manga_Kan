@@ -21,6 +21,7 @@ class DirectManga {
   const DirectManga({
     required this.id,
     required this.title,
+    this.sourceId = 'mangadex',
     this.description,
     this.coverUrl,
     this.status,
@@ -30,6 +31,7 @@ class DirectManga {
 
   final String id;
   final String title;
+  final String sourceId;
   final String? description;
   final Uri? coverUrl;
   final String? status;
