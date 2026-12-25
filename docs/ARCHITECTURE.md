@@ -29,3 +29,12 @@ Do not download or execute arbitrary extension code without explicit user consen
 ## Security and licensing
 
 Use HTTPS for remote sources. Validate remote URLs and redirects, isolate source cookies, avoid storing credentials in plain preferences, preserve third-party notices and review each source's terms before release. Do not bundle copyrighted manga or bypass publisher/source access controls.
+
+
+## Unified source contract rollout
+
+The shared contract now lives under lib/sources. Browse and search can consume SourceAdapter, and the MangaDex adapter bridges the existing REST implementation. SourceRegistry aggregates Popular, Latest and Search results concurrently while isolating individual source errors. Source models retain page request headers.
+
+The shared source reader and details page use the same contract. Source downloads pass each PageImage header map to the HTTP client and persist sourceId, mangaId and sourceChapterId so identical numeric or string IDs from different sources cannot collide. Existing server-based records remain readable.
+
+Android now has the MethodChannel boundary, installed-package metadata inspection, signing fingerprint verification and user-mediated APK installation groundwork. This is not yet a full Mihon execution runtime: the Android bridge deliberately reports extension packages as incompatible until Manga_kan bundles the matching Mihon host implementations and dependency baseline. It does not claim that PathClassLoader alone is sufficient or execute untrusted extension code. See docs/EXTENSION_RUNTIME_ROADMAP.md.
