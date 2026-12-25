@@ -1,0 +1,47 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:manga_kan/sources/extension_platform.dart';
+import 'package:manga_kan/sources/models/source_models.dart';
+import 'package:manga_kan/sources/source_adapter.dart';
+import 'package:manga_kan/sources/source_registry.dart';
+
+class FakePlatform implements ExtensionPlatform {
+  @override Future<List<ExtensionDescriptor>> getInstalledExtensions() async => const [];
+  @override Future<List<MangaCard>> fetchMangaList(String method, {required String sourceId, required int page, String? query}) async => const [];
+  @override Future<MangaDetails> getDetails(String sourceId, String mangaId) async => throw UnimplementedError();
+  @override Future<List<ChapterInfo>> getChapters(String sourceId, String mangaId, {String? language, int page = 1}) async => const [];
+  @override Future<List<PageImage>> getPages(String sourceId, String chapterId) async => const [];
+}
+
+class FakeAdapter implements SourceAdapter {
+  FakeAdapter(this.id, {this.fail = false});
+  @override final String id;
+  final bool fail;
+  @override String get name => id;
+  @override String get language => 'en';
+  @override bool get supportsLatest => true;
+  Future<SourcePage> result() async {
+    if (fail) throw StateError('source unavailable');
+    return SourcePage(items: [MangaCard(sourceId: id, id: '1', title: id)], hasNextPage: false);
+  }
+  @override Future<SourcePage> getPopular({int page = 1}) => result();
+  @override Future<SourcePage> getLatest({int page = 1}) => result();
+  @override Future<SourcePage> search(String query, {int page = 1}) => result();
+  @override Future<MangaDetails> getDetails(String mangaId) async => throw UnimplementedError();
+  @override Future<List<ChapterInfo>> getChapters(String mangaId, {String? language, int page = 1}) async => const [];
+  @override Future<List<PageImage>> getPages(String chapterId) async => const [];
+}
+
+void main() {
+  test('aggregates results while isolating source errors', () async {
+    final registry = SourceRegistry(adapters: [FakeAdapter('healthy'), FakeAdapter('offline', fail: true)], extensionPlatform: FakePlatform());
+    final result = await registry.searchAll('query');
+    expect(result.items.single.sourceId, 'healthy');
+    expect(result.failures.single.sourceId, 'offline');
+  });
+
+  test('page image retains anti-hotlink headers', () {
+    final page = PageImage.fromMap({'url': 'https://example.org/p.jpg', 'headers': {'Referer': 'https://example.org/', 'User-Agent': 'Manga_kan'}});
+    expect(page.headers['Referer'], 'https://example.org/');
+    expect(page.headers['User-Agent'], 'Manga_kan');
+  });
+}
