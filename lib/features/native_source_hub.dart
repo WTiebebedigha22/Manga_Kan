@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../data/manga_source.dart';
 import '../data/sources/mangadex_source.dart';
 
@@ -32,6 +34,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   @override
   void initState() {
     super.initState();
+    _restoreLibrary();
     _loadPopular();
     _loadLatest();
   }
@@ -41,6 +44,41 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     _search.dispose();
     _source.close();
     super.dispose();
+  }
+
+
+  Future<void> _restoreLibrary() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('manga_kan_native_library_v1');
+    if (raw == null) return;
+    try {
+      final rows = (jsonDecode(raw) as List<dynamic>).whereType<Map<String, dynamic>>();
+      if (!mounted) return;
+      setState(() {
+        for (final row in rows) {
+          final manga = DirectManga(
+            id: row['id']?.toString() ?? '',
+            title: row['title']?.toString() ?? 'Untitled',
+            description: row['description']?.toString(),
+            coverUrl: Uri.tryParse(row['coverUrl']?.toString() ?? ''),
+            status: row['status']?.toString(),
+            author: row['author']?.toString(),
+            tags: (row['tags'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList(),
+          );
+          _library[manga.id] = manga;
+        }
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _persistLibrary() async {
+    final prefs = await SharedPreferences.getInstance();
+    final rows = _library.values.map((m) => <String, dynamic>{
+      'id': m.id, 'title': m.title, 'description': m.description,
+      'coverUrl': m.coverUrl?.toString(), 'status': m.status,
+      'author': m.author, 'tags': m.tags,
+    }).toList();
+    await prefs.setString('manga_kan_native_library_v1', jsonEncode(rows));
   }
 
   Future<void> _loadPopular() async {
@@ -85,6 +123,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
         _library[manga.id] = manga;
       }
     });
+    _persistLibrary();
   }
 
   @override
@@ -249,11 +288,12 @@ class _NativeMangaDetails extends StatefulWidget {
 
 class _NativeMangaDetailsState extends State<_NativeMangaDetails> {
   late final Future<DirectMangaDetails> _future = widget.source.details(widget.manga.id);
+  late bool _saved = widget.saved;
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Manga details'), actions: [
-      IconButton(onPressed: () { widget.onSave(); setState(() {}); },
-        icon: Icon(widget.saved ? Icons.bookmark : Icons.bookmark_add_outlined)),
+      IconButton(onPressed: () { widget.onSave(); setState(() => _saved = !_saved); },
+        icon: Icon(_saved ? Icons.bookmark : Icons.bookmark_add_outlined)),
     ]),
     body: FutureBuilder<DirectMangaDetails>(future: _future, builder: (context, snapshot) {
       final manga = snapshot.data?.manga ?? widget.manga;
