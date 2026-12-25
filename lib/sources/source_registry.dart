@@ -15,6 +15,7 @@ class SourceRegistry {
   final ExtensionPlatform _extensionPlatform;
   final Map<String, SourceAdapter> _adapters = {};
   List<ExtensionDescriptor> _extensions = const [];
+  final Set<String> _extensionSourceIds = {};
 
   List<SourceAdapter> get all => List.unmodifiable(_adapters.values);
   List<SourceAdapter> get enabled => all;
@@ -31,10 +32,16 @@ class SourceRegistry {
 
   /// Catalogue-only and untrusted entries are deliberately not registered.
   Future<void> refreshExtensions() async {
+    for (final id in _extensionSourceIds) {
+      _adapters.remove(id);
+    }
+    _extensionSourceIds.clear();
     _extensions = await _extensionPlatform.getInstalledExtensions();
     for (final extension in _extensions.where((item) => item.status == 'enabled')) {
       for (final sourceId in extension.sourceIds) {
-        register(ExtensionSourceAdapter(id: sourceId, name: extension.name, language: extension.language, platform: _extensionPlatform));
+        if (_adapters.containsKey(sourceId)) continue;
+        _adapters[sourceId] = ExtensionSourceAdapter(id: sourceId, name: extension.name, language: extension.language, platform: _extensionPlatform);
+        _extensionSourceIds.add(sourceId);
       }
     }
   }
