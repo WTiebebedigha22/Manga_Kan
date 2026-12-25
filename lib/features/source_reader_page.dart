@@ -20,6 +20,7 @@ class SourceReaderPage extends StatefulWidget {
 class _SourceReaderPageState extends State<SourceReaderPage> {
   late final Future<List<PageImage>> _pages = _loadPages();
   int _index = 0;
+  PageController? _controller;
   bool _saving = false;
   bool _downloading = false;
 
@@ -69,6 +70,12 @@ class _SourceReaderPageState extends State<SourceReaderPage> {
   }
 
   @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
     appBar: AppBar(
@@ -89,7 +96,7 @@ class _SourceReaderPageState extends State<SourceReaderPage> {
         if (pages.isEmpty) return const Center(child: Text('No pages available.', style: TextStyle(color: Colors.white)));
         return Stack(children: [
           PageView.builder(
-            controller: PageController(initialPage: _index.clamp(0, pages.length - 1)),
+            controller: _controller ??= PageController(initialPage: _index.clamp(0, pages.length - 1)),
             itemCount: pages.length,
             onPageChanged: (index) { setState(() => _index = index); _saveProgress(index, pages.length); },
             itemBuilder: (context, index) => _image(pages[index]),
