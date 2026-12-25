@@ -158,6 +158,10 @@ class ChapterDownloadStore {
     final identity = record.sourceId == null ? _legacyKey(record.serverUrl, record.chapterId) : 'source|' + record.sourceId! + '|' + (record.mangaId ?? '') + '|' + (record.sourceChapterId ?? '');
     final folder = Directory(directory.path + '/Manga_kan/downloads/' + _safe(identity));
     if (await folder.exists()) await folder.delete(recursive: true);
+    if (record.sourceId == null) {
+      final legacyFolder = Directory(directory.path + '/Manga_kan/downloads/' + _safe(_normalize(record.serverUrl)) + '_' + record.chapterId.toString());
+      if (await legacyFolder.exists()) await legacyFolder.delete(recursive: true);
+    }
   }
 
   String _recordKey(DownloadedChapter item) => item.sourceId == null ? _legacyKey(item.serverUrl, item.chapterId) : 'source|' + item.sourceId! + '|' + (item.mangaId ?? '') + '|' + (item.sourceChapterId ?? '');
