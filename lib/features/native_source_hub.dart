@@ -333,8 +333,9 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
                   _popular = [];
                   _latest = [];
                 });
-                _refreshSources();
-                if (_search.text.trim().isNotEmpty) _searchManga(_search.text);
+                _refreshSources().then((_) {
+                  if (mounted && _search.text.trim().isNotEmpty) _searchManga(_search.text);
+                });
               },
             ),
           ]),
