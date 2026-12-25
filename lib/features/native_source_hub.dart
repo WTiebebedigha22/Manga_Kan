@@ -17,7 +17,8 @@ class NativeSourceHubPage extends StatefulWidget {
 }
 
 class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
-  final MangaDexSource _source = MangaDexSource();
+  String _languageCode = 'en';
+  late MangaDexSource _source = MangaDexSource(languageCode: _languageCode);
   final TextEditingController _search = TextEditingController();
   List<DirectManga> _popular = [];
   List<DirectManga> _latest = [];
@@ -140,7 +141,28 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
               SizedBox(height: 4),
               Text('Select a live source and start reading.', style: TextStyle(color: _muted, fontSize: 12)),
             ])),
-            const Chip(avatar: Icon(Icons.check_circle, color: Colors.green, size: 15), label: Text('MangaDex')),
+            DropdownButton<String>(
+              value: _languageCode,
+              underline: const SizedBox.shrink(),
+              dropdownColor: _panel,
+              items: const [
+                DropdownMenuItem(value: 'en', child: Text('MangaDex · English')),
+                DropdownMenuItem(value: 'ja', child: Text('MangaDex · Japanese')),
+              ],
+              onChanged: (value) {
+                if (value == null || value == _languageCode) return;
+                _source.close();
+                setState(() {
+                  _languageCode = value;
+                  _source = MangaDexSource(languageCode: value);
+                  _popular = [];
+                  _latest = [];
+                });
+                _loadPopular();
+                _loadLatest();
+                if (_search.text.trim().isNotEmpty) _searchManga(_search.text);
+              },
+            ),
           ]),
         ),
         Padding(
