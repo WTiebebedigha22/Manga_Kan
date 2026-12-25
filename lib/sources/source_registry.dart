@@ -30,6 +30,19 @@ class SourceRegistry {
 
   bool unregister(String id) => _adapters.remove(id) != null;
 
+  Future<void> trustExtensionFingerprint(String fingerprint) =>
+      _extensionPlatform.trustExtension(fingerprint);
+
+  Future<Map<String, Object?>> installExtension({
+    required String url,
+    required String packageName,
+    required String expectedSigningFingerprint,
+  }) => _extensionPlatform.installExtension(
+        url: url,
+        packageName: packageName,
+        expectedSigningFingerprint: expectedSigningFingerprint,
+      );
+
   /// Catalogue-only and untrusted entries are deliberately not registered.
   Future<void> refreshExtensions() async {
     for (final id in _extensionSourceIds) {
