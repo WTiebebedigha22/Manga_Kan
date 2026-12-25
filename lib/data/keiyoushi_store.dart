@@ -195,7 +195,7 @@ class KeiyoushiStoreClient {
   }
 
   Future<KeiyoushiStore> fetch({String indexUrl = keiyoushiIndexUrl}) async {
-    final uri = Uri.parse(indexUrl);
+    final uri = _normalizeRepositoryUri(Uri.parse(indexUrl));
     final response = await _get(uri);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw KeiyoushiStoreException('Catalogue returned HTTP ${response.statusCode}.');
