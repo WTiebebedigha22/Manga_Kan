@@ -5,7 +5,9 @@ import 'package:manga_kan/sources/source_adapter.dart';
 import 'package:manga_kan/sources/source_registry.dart';
 
 class FakePlatform implements ExtensionPlatform {
-  @override Future<List<ExtensionDescriptor>> getInstalledExtensions() async => const [];
+  FakePlatform({this.extensions = const []});
+  final List<ExtensionDescriptor> extensions;
+  @override Future<List<ExtensionDescriptor>> getInstalledExtensions() async => extensions;
   @override Future<void> trustExtension(String fingerprint) async {}
   @override Future<Map<String, Object?>> installExtension({required String url, required String packageName, required String expectedSigningFingerprint}) async => const {};
   @override Future<List<MangaCard>> fetchMangaList(String method, {required String sourceId, required int page, String? query}) async => const [];
@@ -39,6 +41,22 @@ void main() {
     final result = await registry.searchAll('query');
     expect(result.items.single.sourceId, 'healthy');
     expect(result.failures.single.sourceId, 'offline');
+  });
+
+  test('does not expose extension catalogue entries as executable sources', () async {
+    final platform = FakePlatform(extensions: const [
+      ExtensionDescriptor(
+        packageName: 'eu.kanade.tachiyomi.extension.en.example',
+        name: 'Example',
+        version: '1.0',
+        status: 'incompatible',
+        sourceIds: ['example-source'],
+      ),
+    ]);
+    final registry = SourceRegistry(extensionPlatform: platform);
+    await registry.refreshExtensions();
+    expect(registry.extensions.single.status, 'incompatible');
+    expect(registry.all, isEmpty);
   });
 
   test('page image retains anti-hotlink headers', () {
