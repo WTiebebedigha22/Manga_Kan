@@ -6,7 +6,6 @@ import 'data/reading_progress_store.dart';
 import 'data/chapter_download_store.dart';
 import 'theme/app_theme.dart';
 import 'features/reader_page.dart';
-import 'features/keiyoushi_catalog_page.dart';
 import 'features/native_source_hub.dart';
 import 'widgets/liquid_glass.dart';
 
