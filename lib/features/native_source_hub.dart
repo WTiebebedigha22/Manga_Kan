@@ -229,8 +229,28 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     } catch (_) {
       // Native Dart sources remain usable if Android extension discovery fails.
     }
+    await _sourceRegistry.restoreDefaultSource();
     if (!mounted) return;
+    setState(() {});
     await Future.wait([_loadPopular(), _loadLatest()]);
+  }
+
+  Future<void> _selectDefaultSource(String? sourceId) async {
+    if (sourceId == null || sourceId == _sourceRegistry.defaultSourceId) return;
+    final saved = await _sourceRegistry.setDefaultSource(sourceId);
+    if (!saved || !mounted) return;
+    setState(() {
+      _popular = [];
+      _latest = [];
+      _results = [];
+      _error = null;
+      _latestError = null;
+      _searchError = null;
+      _loading = true;
+      _latestLoading = true;
+    });
+    await Future.wait([_loadPopular(), _loadLatest()]);
+    if (_search.text.trim().isNotEmpty) await _searchManga(_search.text);
   }
 
   DirectManga _toDirectManga(source_models.MangaCard item) => DirectManga(
@@ -246,7 +266,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   Future<void> _loadPopular() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final result = await _sourceRegistry.popularAll();
+      final result = await _sourceRegistry.popularDefault();
       if (!mounted) return;
       setState(() {
         _popular = result.items.map(_toDirectManga).toList(growable: false);
@@ -260,7 +280,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
 
   Future<void> _loadLatest() async {
     try {
-      final result = await _sourceRegistry.latestAll();
+      final result = await _sourceRegistry.latestDefault();
       if (mounted) setState(() {
         _latest = result.items.map(_toDirectManga).toList(growable: false);
         _latestError = result.items.isEmpty && result.failures.isNotEmpty ? result.failures.map((failure) => failure.sourceId + ': ' + failure.error.toString()).join(' · ') : null;
@@ -278,7 +298,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     }
     setState(() { _searching = true; _searchError = null; });
     try {
-      final result = await _sourceRegistry.searchAll(query);
+      final result = await _sourceRegistry.searchDefault(query);
       if (mounted) setState(() {
         _results = result.items.map(_toDirectManga).toList(growable: false);
         _searchError = result.items.isEmpty && result.failures.isNotEmpty ? result.failures.map((failure) => failure.sourceId + ': ' + failure.error.toString()).join(' · ') : null;
@@ -315,6 +335,18 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
               onPressed: _showUpdates,
               icon: const Icon(Icons.notifications_active_outlined, color: _accent),
             ),
+            if (_sourceRegistry.enabled.isNotEmpty)
+              DropdownButton<String>(
+                value: _sourceRegistry.defaultSourceId,
+                underline: const SizedBox.shrink(),
+                dropdownColor: _panel,
+                hint: const Text('Choose source'),
+                items: _sourceRegistry.enabled.map((source) => DropdownMenuItem<String>(
+                  value: source.id,
+                  child: Text(source.name + ' · ' + source.language),
+                )).toList(),
+                onChanged: _selectDefaultSource,
+              ),
             DropdownButton<String>(
               value: _languageCode,
               underline: const SizedBox.shrink(),
