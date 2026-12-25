@@ -14,6 +14,7 @@ on:
   pull_request:
     paths:
       - 'lib/**'
+      - 'android/**'
       - 'test/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
@@ -68,12 +69,16 @@ jobs:
               "        targetCompatibility = JavaVersion.VERSION_17\n"
               "        isCoreLibraryDesugaringEnabled = true",
           )
+          dependency = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")'
           if "coreLibraryDesugaring(" not in content:
-              content = content.replace(
-                  "dependencies {",
-                  "dependencies {\n"
-                  '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")',
-              )
+              if "dependencies {" in content:
+                  content = content.replace(
+                      "dependencies {",
+                      "dependencies {\\n" + dependency,
+                      1,
+                  )
+              else:
+                  content += "\\ndependencies {\\n" + dependency + "\\n}\\n"
           gradle.write_text(content)
           print("Configured compileSdk 37 and core library desugaring.")
           PY
