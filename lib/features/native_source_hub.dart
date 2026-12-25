@@ -122,7 +122,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
         ),
         if (searching)
           Expanded(child: _searching ? const Center(child: CircularProgressIndicator()) :
-            _searchError != null ? _errorView(_searchError!, _searchManga.bind(_search.text)) : _grid(_results))
+            _searchError != null ? _errorView(_searchError!, () => _searchManga(_search.text)) : _grid(_results))
         else ...[
           const SizedBox(height: 8),
           Row(children: [
