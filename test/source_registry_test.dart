@@ -6,6 +6,8 @@ import 'package:manga_kan/sources/source_registry.dart';
 
 class FakePlatform implements ExtensionPlatform {
   @override Future<List<ExtensionDescriptor>> getInstalledExtensions() async => const [];
+  @override Future<void> trustExtension(String fingerprint) async {}
+  @override Future<Map<String, Object?>> installExtension({required String url, required String packageName, required String expectedSigningFingerprint}) async => const {};
   @override Future<List<MangaCard>> fetchMangaList(String method, {required String sourceId, required int page, String? query}) async => const [];
   @override Future<MangaDetails> getDetails(String sourceId, String mangaId) async => throw UnimplementedError();
   @override Future<List<ChapterInfo>> getChapters(String sourceId, String mangaId, {String? language, int page = 1}) async => const [];
