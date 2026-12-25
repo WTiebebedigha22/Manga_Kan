@@ -117,6 +117,27 @@ void main() {
     expect(store.extensions.single.apkUrl, 'https://example.org/apk/a.apk');
   });
 
+  test('accepts JSON extension lists served from an index.pb URL', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((_) async =>
+      http.Response(jsonEncode([
+        {'name': 'Demo', 'pkg': 'example.demo', 'version': '1.0', 'sources': []}
+      ]), 200)));
+    addTearDown(client.close);
+    final store = await client.fetch(indexUrl: 'https://example.org/index.pb');
+    expect(store.extensions.single.packageName, 'example.demo');
+  });
+
+  test('reports an HTML page instead of a misleading protobuf wire error', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((_) async =>
+      http.Response('<!doctype html><html><body>Not found</body></html>', 200)));
+    addTearDown(client.close);
+    await expectLater(
+      client.fetch(indexUrl: 'https://example.org/index.pb'),
+      throwsA(isA<KeiyoushiStoreException>().having(
+        (error) => error.message, 'message', contains('web page'))),
+    );
+  });
+
   test('rejects non-HTTPS repository URLs', () async {
     final client = KeiyoushiStoreClient(client: MockClient((_) async => http.Response('', 200)));
     addTearDown(client.close);
