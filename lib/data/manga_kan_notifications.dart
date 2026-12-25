@@ -21,6 +21,7 @@ class MangaKanNotifications {
   static bool _initialized = false;
 
   static Future<void> initialize({bool scheduleIfEnabled = true}) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
     if (!_initialized) {
       await _notifications.initialize(
         settings: const InitializationSettings(
@@ -53,6 +54,8 @@ class MangaKanNotifications {
       await preferences.setBool(_enabledKey, true);
       await _schedule();
       return true;
+    } catch (_) {
+      return false;
     } finally {
       service.close();
     }
