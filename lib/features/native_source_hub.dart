@@ -274,7 +274,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
       if (!mounted) return;
       setState(() {
         _popular = result.items.map(_toDirectManga).toList(growable: false);
-        _error = result.items.isEmpty && result.failures.isNotEmpty ? result.failures.map((failure) => failure.sourceId + ': ' + failure.error.toString()).join(' · ') : null;
+        _error = result.items.isEmpty ? 'No manga returned by the selected source.' : null;
         _loading = false;
       });
     } catch (e) {
@@ -287,7 +287,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
       final result = await _sourceRegistry.latestDefault();
       if (mounted) setState(() {
         _latest = result.items.map(_toDirectManga).toList(growable: false);
-        _latestError = result.items.isEmpty && result.failures.isNotEmpty ? result.failures.map((failure) => failure.sourceId + ': ' + failure.error.toString()).join(' · ') : null;
+        _latestError = result.items.isEmpty ? 'No recent manga returned by the selected source.' : null;
         _latestLoading = false;
       });
     } catch (e) {
@@ -305,7 +305,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
       final result = await _sourceRegistry.searchDefault(query);
       if (mounted) setState(() {
         _results = result.items.map(_toDirectManga).toList(growable: false);
-        _searchError = result.items.isEmpty && result.failures.isNotEmpty ? result.failures.map((failure) => failure.sourceId + ': ' + failure.error.toString()).join(' · ') : null;
+        _searchError = result.items.isEmpty ? 'No results from the selected source.' : null;
         _searching = false;
       });
     } catch (e) {
