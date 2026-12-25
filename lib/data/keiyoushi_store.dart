@@ -88,7 +88,7 @@ class KeiyoushiStoreClient {
       return _parseJsonCatalogue(decoded, uri);
     }
     if (decoded is! Map<String, dynamic>) {
-      if (uri.path.toLowerCase().endsWith('.pb')) {
+      if (sourceUri.path.toLowerCase().endsWith('.pb')) {
         return fetch(indexUrl: uri.toString());
       }
       throw const KeiyoushiStoreException('Repository must be a JSON object or extension catalogue array.');
