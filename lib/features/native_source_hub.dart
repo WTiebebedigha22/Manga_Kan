@@ -321,60 +321,98 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
-          child: Row(children: [
-            const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Explore manga', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
-              SizedBox(height: 4),
-              Text('Select a live source and start reading.', style: TextStyle(color: _muted, fontSize: 12)),
-            ])),
-            IconButton(
-              tooltip: 'Extension repositories',
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => const Scaffold(body: SafeArea(child: KeiyoushiCatalogPage())),
-              )),
-              icon: const Icon(Icons.extension_outlined, color: _accent),
-            ),
-            IconButton(
-              tooltip: 'Releases and news',
-              onPressed: _showUpdates,
-              icon: const Icon(Icons.notifications_active_outlined, color: _accent),
-            ),
-            if (_sourceRegistry.enabled.isNotEmpty)
-              DropdownButton<String>(
-                value: _sourceRegistry.defaultSourceId,
-                underline: const SizedBox.shrink(),
-                dropdownColor: _panel,
-                hint: const Text('Choose source'),
-                items: _sourceRegistry.enabled.map((source) => DropdownMenuItem<String>(
-                  value: source.id,
-                  child: Text(source.name + ' · ' + source.language),
-                )).toList(),
-                onChanged: _selectDefaultSource,
-              ),
-            DropdownButton<String>(
-              value: _languageCode,
-              underline: const SizedBox.shrink(),
-              dropdownColor: _panel,
-              items: const [
-                DropdownMenuItem(value: 'en', child: Text('MangaDex · English')),
-                DropdownMenuItem(value: 'ja', child: Text('MangaDex · Japanese')),
+          child: LayoutBuilder(builder: (context, constraints) {
+            final compact = constraints.maxWidth < 680;
+            final heading = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: const [
+                Text('Explore manga', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+                SizedBox(height: 4),
+                Text('Select a live source and start reading.', style: TextStyle(color: _muted, fontSize: 12)),
               ],
-              onChanged: (value) {
-                if (value == null || value == _languageCode) return;
-                _source.close();
-                setState(() {
-                  _languageCode = value;
-                  _source = MangaDexSource(languageCode: value);
-                  _sourceRegistry = SourceRegistry(adapters: [MangaDexSourceAdapter(source: _source)]);
-                  _popular = [];
-                  _latest = [];
-                });
-                _refreshSources().then((_) {
-                  if (mounted && _search.text.trim().isNotEmpty) _searchManga(_search.text);
-                });
-              },
-            ),
-          ]),
+            );
+            final actions = Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(
+                tooltip: 'Extension repositories',
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => const Scaffold(body: SafeArea(child: KeiyoushiCatalogPage())),
+                )),
+                icon: const Icon(Icons.extension_outlined, color: _accent),
+              ),
+              IconButton(
+                tooltip: 'Releases and news',
+                onPressed: _showUpdates,
+                icon: const Icon(Icons.notifications_active_outlined, color: _accent),
+              ),
+            ]);
+            final selectors = Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (_sourceRegistry.enabled.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: compact ? constraints.maxWidth - 36 : 220),
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: _sourceRegistry.defaultSourceId,
+                      underline: const SizedBox.shrink(),
+                      dropdownColor: _panel,
+                      hint: const Text('Choose source'),
+                      items: _sourceRegistry.enabled.map((source) => DropdownMenuItem<String>(
+                        value: source.id,
+                        child: Text(source.name + ' · ' + source.language, overflow: TextOverflow.ellipsis),
+                      )).toList(),
+                      onChanged: _selectDefaultSource,
+                    ),
+                  ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: compact ? constraints.maxWidth - 36 : 220),
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: _languageCode,
+                    underline: const SizedBox.shrink(),
+                    dropdownColor: _panel,
+                    items: const [
+                      DropdownMenuItem(value: 'en', child: Text('MangaDex · English', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'ja', child: Text('MangaDex · Japanese', overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: (value) {
+                      if (value == null || value == _languageCode) return;
+                      _source.close();
+                      setState(() {
+                        _languageCode = value;
+                        _source = MangaDexSource(languageCode: value);
+                        _sourceRegistry = SourceRegistry(adapters: [MangaDexSourceAdapter(source: _source)]);
+                        _popular = [];
+                        _latest = [];
+                      });
+                      _refreshSources().then((_) {
+                        if (mounted && _search.text.trim().isNotEmpty) _searchManga(_search.text);
+                      });
+                    },
+                  ),
+                ),
+              ],
+            );
+            if (compact) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [Expanded(child: heading), actions]),
+                  const SizedBox(height: 8),
+                  selectors,
+                ],
+              );
+            }
+            return Row(children: [
+              Expanded(child: heading),
+              actions,
+              const SizedBox(width: 8),
+              selectors,
+            ]);
+          }),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
