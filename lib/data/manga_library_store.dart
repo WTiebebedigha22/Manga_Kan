@@ -15,6 +15,8 @@ class SavedManga {
     this.artist,
     this.status,
     this.genres = const [],
+    this.sourceId,
+    this.sourceMangaId,
   });
 
   final int id;
@@ -26,6 +28,10 @@ class SavedManga {
   final String? artist;
   final String? status;
   final List<String> genres;
+  /// Stable provider identity for native sources; null for legacy server entries.
+  final String? sourceId;
+  /// Provider-owned manga identifier (may be non-numeric, e.g. a UUID).
+  final String? sourceMangaId;
 
   factory SavedManga.fromManga(SourceManga manga, String serverUrl) => SavedManga(
     id: manga.id,
@@ -49,6 +55,8 @@ class SavedManga {
     artist: json['artist'] as String?,
     status: json['status']?.toString(),
     genres: (json['genres'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList(),
+    sourceId: json['sourceId'] as String?,
+    sourceMangaId: json['sourceMangaId'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -61,6 +69,8 @@ class SavedManga {
     'artist': artist,
     'status': status,
     'genres': genres,
+    'sourceId': sourceId,
+    'sourceMangaId': sourceMangaId,
   };
 
   SourceManga toSourceManga() => SourceManga(
@@ -96,7 +106,7 @@ class MangaLibraryStore {
   }
 
   Future<List<SavedManga>> save(SavedManga manga) async {
-    final items = load().where((item) => item.id != manga.id || item.serverUrl != manga.serverUrl).toList();
+    final items = load().where((item) => !_sameIdentity(item, manga)).toList();
     items.insert(0, manga);
     await _persist(items);
     return items;
@@ -104,10 +114,19 @@ class MangaLibraryStore {
 
   Future<List<SavedManga>> remove(SavedManga manga) async {
     final items = load()
-        .where((item) => item.id != manga.id || item.serverUrl != manga.serverUrl)
+        .where((item) => !_sameIdentity(item, manga))
         .toList();
     await _persist(items);
     return items;
+  }
+
+  bool _sameIdentity(SavedManga left, SavedManga right) {
+    if (left.sourceId != null && right.sourceId != null &&
+        left.sourceMangaId != null && right.sourceMangaId != null) {
+      return left.sourceId == right.sourceId &&
+          left.sourceMangaId == right.sourceMangaId;
+    }
+    return left.id == right.id && left.serverUrl == right.serverUrl;
   }
 
   Future<void> _persist(List<SavedManga> items) =>
