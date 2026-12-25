@@ -68,14 +68,21 @@ class ReadingProgressStore {
     } catch (_) { return const []; }
   }
 
-  ReadingProgress? get(String serverUrl, int chapterId) => loadAll().where(
-    (item) => item.sourceId == null && item.serverUrl == _normalize(serverUrl) && item.chapterId == chapterId,
-  ).firstOrNull;
+  ReadingProgress? get(String serverUrl, int chapterId) {
+    for (final item in loadAll()) {
+      if (item.sourceId == null && item.serverUrl == _normalize(serverUrl) && item.chapterId == chapterId) return item;
+    }
+    return null;
+  }
 
   /// Source-aware lookup. IDs remain strings because extension source IDs are
   /// not guaranteed to be numeric.
-  ReadingProgress? getForSource({required String sourceId, required String mangaId, required String chapterId}) =>
-      loadAll().where((item) => item.sourceId == sourceId && item.mangaId == mangaId && item.sourceChapterId == chapterId).firstOrNull;
+  ReadingProgress? getForSource({required String sourceId, required String mangaId, required String chapterId}) {
+    for (final item in loadAll()) {
+      if (item.sourceId == sourceId && item.mangaId == mangaId && item.sourceChapterId == chapterId) return item;
+    }
+    return null;
+  }
 
   Future<void> save({
     required String serverUrl, required int chapterId, required String chapterName,
