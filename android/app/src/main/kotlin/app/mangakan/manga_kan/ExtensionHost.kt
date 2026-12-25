@@ -91,19 +91,8 @@ class ExtensionHost(private val context: Context) {
         val expected = normalizeFingerprint(expectedFingerprint)
         require(expected.length == 64) { "Repository signing fingerprint is invalid." }
 
-        val connection = URL(rawUrl).openConnection() as HttpURLConnection
-        connection.connectTimeout = 20_000
-        connection.readTimeout = 45_000
-        connection.instanceFollowRedirects = false
         val apk = File(context.cacheDir, "extension-" + System.currentTimeMillis() + ".apk")
-        try {
-            connection.connect()
-            require(connection.responseCode in 200..299) { "APK download returned HTTP " + connection.responseCode + "." }
-            require(connection.url.protocol == "https") { "APK download redirected away from HTTPS." }
-            connection.inputStream.use { input -> apk.outputStream().use { output -> input.copyTo(output) } }
-        } finally {
-            connection.disconnect()
-        }
+        downloadHttpsApk(rawUrl, apk)
         require(apk.length() > 0L) { "Downloaded APK is empty." }
         val archiveInfo = getArchivePackageInfo(apk) ?: throw IllegalStateException("Downloaded file is not a readable Android APK.")
         require(archiveInfo.packageName == expectedPackage) { "APK package name does not match the catalogue entry." }
@@ -124,6 +113,52 @@ class ExtensionHost(private val context: Context) {
         }
         context.startActivity(install)
         return mapOf("status" to "installer_opened", "packageName" to expectedPackage, "signingFingerprint" to actual)
+    }
+
+
+    /** Follows only HTTPS redirects and caps the downloaded archive size. */
+    private fun downloadHttpsApk(rawUrl: String, destination: File) {
+        var current = java.net.URI(rawUrl)
+        repeat(6) { redirectCount ->
+            require(current.scheme.equals("https", ignoreCase = true) && current.host != null) {
+                "APK download and every redirect must use HTTPS."
+            }
+            val connection = URL(current.toString()).openConnection() as HttpURLConnection
+            connection.connectTimeout = 20_000
+            connection.readTimeout = 45_000
+            connection.instanceFollowRedirects = false
+            try {
+                connection.connect()
+                val status = connection.responseCode
+                if (status in 300..399) {
+                    val location = connection.getHeaderField("Location")
+                        ?: throw IllegalStateException("APK server returned a redirect without a Location header.")
+                    require(redirectCount < 5) { "APK download exceeded the redirect limit." }
+                    current = current.resolve(location)
+                    return@repeat
+                }
+                require(status in 200..299) { "APK download returned HTTP " + status + "." }
+                val length = connection.contentLengthLong
+                require(length <= 150L * 1024L * 1024L) { "APK exceeds the 150 MiB safety limit." }
+                connection.inputStream.use { input ->
+                    destination.outputStream().use { output ->
+                        val buffer = ByteArray(32 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            require(total <= 150L * 1024L * 1024L) { "APK exceeds the 150 MiB safety limit." }
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                }
+                return
+            } finally {
+                connection.disconnect()
+            }
+        }
+        throw IllegalStateException("APK download did not reach a final response.")
     }
 
     private fun getArchivePackageInfo(apk: File): PackageInfo? =
