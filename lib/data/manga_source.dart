@@ -129,7 +129,7 @@ abstract class JsonMangaSourceAdapter implements MangaSourceAdapter {
             );
             await Future<void>.delayed(Duration(
               seconds: retryAfter != null && retryAfter > 0
-                  ? retryAfter.clamp(1, 8)
+                  ? retryAfter.clamp(1, 8).toInt()
                   : (attempt + 1) * 2,
             ));
             continue;
