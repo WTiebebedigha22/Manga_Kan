@@ -7,6 +7,7 @@ import 'data/chapter_download_store.dart';
 import 'theme/app_theme.dart';
 import 'features/reader_page.dart';
 import 'features/keiyoushi_catalog_page.dart';
+import 'features/native_source_hub.dart';
 import 'widgets/liquid_glass.dart';
 
 const _surface = Color(0xFF191522);
@@ -951,7 +952,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
     );
   }
 
-  Widget _sourcesView() => const KeiyoushiCatalogPage();
+  Widget _sourcesView() => const NativeSourceHubPage();
 
   String _downloadKey(String server, int chapterId) => '${server.trim().replaceAll(RegExp(r'/+$'), '')}|$chapterId';
 
