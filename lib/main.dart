@@ -1217,8 +1217,34 @@ class _MangaKanShellState extends State<MangaKanShell> {
               icon: const Icon(Icons.bookmark_remove_outlined, color: _lavender),
             ),
             onTap: () {
-              _serverController.text = item.serverUrl;
-              _openMangaDetails(item.toSourceManga());
+              final sourceId = item.sourceId;
+              final mangaId = item.sourceMangaId;
+              if (sourceId != null && mangaId != null) {
+                final source = _sourceRegistry[sourceId];
+                if (source == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This source is not currently installed and enabled.')));
+                  return;
+                }
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourceMangaDetailsPage(
+                  source: source,
+                  manga: source_models.MangaCard(
+                    sourceId: sourceId,
+                    id: mangaId,
+                    title: item.title,
+                    coverUrl: Uri.tryParse(item.thumbnailUrl ?? ''),
+                    author: item.author,
+                    description: item.description,
+                    status: item.status,
+                    tags: item.genres,
+                  ),
+                  saved: true,
+                  onSave: () => _removeFromLibrary(item),
+                )));
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text('This is a legacy Suwayomi library entry. Re-add it from a supported direct source to continue reading.'),
+                ));
+              }
             },
           ),
         );
