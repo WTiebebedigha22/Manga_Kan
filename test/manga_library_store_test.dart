@@ -43,6 +43,36 @@ void main() {
       expect(store.load().single.title, 'New title');
     });
 
+
+    test('keeps identical provider IDs separate across native sources', () async {
+      const dex = SavedManga(
+        id: 99, title: 'MangaDex title', serverUrl: 'mangadex://',
+        sourceId: 'mangadex', sourceMangaId: 'same-id',
+      );
+      const other = SavedManga(
+        id: 99, title: 'Other source title', serverUrl: 'other://',
+        sourceId: 'other-source', sourceMangaId: 'same-id',
+      );
+      await store.save(dex);
+      await store.save(other);
+
+      expect(store.load(), hasLength(2));
+      await store.remove(dex);
+      expect(store.load(), hasLength(1));
+      expect(store.load().single.sourceId, 'other-source');
+    });
+
+    test('reads old library records without native source metadata', () async {
+      await preferences.setString(MangaLibraryStore.storageKey,
+          '[{"id":7,"title":"Legacy title","serverUrl":"http://old-server"}]');
+
+      final restored = store.load();
+      expect(restored, hasLength(1));
+      expect(restored.single.title, 'Legacy title');
+      expect(restored.single.sourceId, isNull);
+      expect(restored.single.sourceMangaId, isNull);
+    });
+
     test('removes only the matching server copy', () async {
       const local = SavedManga(id: 11, title: 'Title', serverUrl: 'http://one');
       const remote = SavedManga(id: 11, title: 'Title', serverUrl: 'http://two');
