@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/keiyoushi_store.dart';
+import '../sources/models/source_models.dart';
+import '../sources/source_registry.dart';
 
 const _repoKey = 'manga_kan.extension_repositories';
 
@@ -23,11 +26,14 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
   final List<_Repository> _repositories = [];
   final Map<String, KeiyoushiStore> _stores = {};
   final Map<String, String> _errors = {};
+  final SourceRegistry _extensionRegistry = SourceRegistry();
+  List<ExtensionDescriptor> _installedExtensions = const [];
+  final Set<String> _installingPackages = {};
   bool _loading = true, _showNsfw = false;
   String _query = '';
 
   @override
-  void initState() { super.initState(); _restore(); }
+  void initState() { super.initState(); _restore(); _refreshInstalledExtensions(); }
   @override
   void dispose() {
     _urlController.dispose(); _nameController.dispose(); _searchController.dispose();
@@ -47,6 +53,71 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
       _loading = false;
     });
     for (final repo in List<_Repository>.from(_repositories)) { _refresh(repo); }
+  }
+
+  Future<void> _refreshInstalledExtensions() async {
+    try {
+      await _extensionRegistry.refreshExtensions();
+      if (mounted) setState(() => _installedExtensions = _extensionRegistry.extensions);
+    } catch (_) {
+      if (mounted) setState(() => _installedExtensions = const []);
+    }
+  }
+
+  ExtensionDescriptor? _installedFor(String packageName) {
+    for (final item in _installedExtensions) {
+      if (item.packageName == packageName) return item;
+    }
+    return null;
+  }
+
+  Future<void> _installExtension(KeiyoushiStore store, KeiyoushiExtension extension) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      _notice('Mihon APK extensions can only be installed on Android. Native Dart sources remain cross-platform.');
+      return;
+    }
+    final fingerprint = store.signingKey.replaceAll(':', '').replaceAll(' ', '').toLowerCase();
+    if (extension.apkUrl.isEmpty || fingerprint.length != 64) {
+      _notice('This catalogue entry has no valid APK URL or repository signing fingerprint.');
+      return;
+    }
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Trust and install extension?'),
+        content: SelectableText(
+          extension.name + '\\n\\nPackage: ' + extension.packageName +
+          '\\nRepository: ' + store.name +
+          '\\nSigning key (SHA-256):\\n' + fingerprint +
+          '\\n\\nExtensions are third-party code and run with Manga_kan process permissions. The signature will be checked against this repository key before Android installation. Execution remains disabled if the compatible Mihon runtime is unavailable.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Trust key and install')),
+        ],
+      ),
+    );
+    if (approved != true) return;
+    setState(() => _installingPackages.add(extension.packageName));
+    try {
+      await _extensionRegistry.trustExtensionFingerprint(fingerprint);
+      final result = await _extensionRegistry.installExtension(
+        url: extension.apkUrl,
+        packageName: extension.packageName,
+        expectedSigningFingerprint: fingerprint,
+      );
+      final status = result['status']?.toString();
+      if (status == 'permission_required') {
+        _notice('Allow Manga_kan to install unknown apps in Android settings, then tap Install again.');
+      } else {
+        _notice('Android package installer opened. After installation, refresh installed extensions to see compatibility status.');
+      }
+      await _refreshInstalledExtensions();
+    } catch (error) {
+      _notice('Extension installation failed: ' + error.toString());
+    } finally {
+      if (mounted) setState(() => _installingPackages.remove(extension.packageName));
+    }
   }
 
   Future<void> _persist() async {
@@ -113,7 +184,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
           SizedBox(height: 4),
           Text('Add the repositories you want to use.', style: TextStyle(color: muted, fontSize: 12)),
         ])),
-        IconButton(tooltip: 'Refresh all', onPressed: _repositories.isEmpty ? null : () { for (final r in _repositories) { _refresh(r); } }, icon: const Icon(Icons.refresh_rounded)),
+        IconButton(tooltip: 'Refresh all', onPressed: _repositories.isEmpty ? _refreshInstalledExtensions : () { for (final r in _repositories) { _refresh(r); } _refreshInstalledExtensions(); }, icon: const Icon(Icons.refresh_rounded)),
       ]),
     ),
     Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Container(
@@ -166,11 +237,32 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
           return Card(color: panel, child: ExpansionTile(
             leading: CircleAvatar(backgroundColor: accent.withOpacity(.16), child: Text(ext.name.isEmpty ? '?' : ext.name[0].toUpperCase(), style: TextStyle(color: accent))),
             title: Text(ext.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-            subtitle: Text('${ext.sources.length} sources · ${ext.versionName} · ${ext.packageName}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 10)),
+            subtitle: Builder(builder: (context) {
+              final installed = _installedFor(ext.packageName);
+              final state = installed == null ? 'Catalogue entry · not installed' : 'Installed · ' + installed.status;
+              return Text(ext.sources.length.toString() + ' sources · ' + ext.versionName + ' · ' + state + ' · ' + ext.packageName, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: installed == null ? muted : theme.colorScheme.tertiary, fontSize: 10));
+            }),
             children: [Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Version ${ext.versionCode} · API ${ext.extensionLib}', style: TextStyle(color: accent, fontSize: 10)),
               const SizedBox(height: 8),
-              ...ext.sources.map((s) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.menu_book_outlined, size: 16), title: Text(s.name, style: const TextStyle(fontSize: 11)), subtitle: Text('${s.language} · ${s.homeUrl}', style: TextStyle(fontSize: 9, color: muted)))),
+              ...ext.sources.map((s) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.menu_book_outlined, size: 16), title: Text(s.name, style: const TextStyle(fontSize: 11)), subtitle: Text(s.language + ' · ' + s.homeUrl, style: TextStyle(fontSize: 9, color: muted)))),
+              const SizedBox(height: 8),
+              Builder(builder: (context) {
+                final store = _stores.values.where((value) => value.extensions.contains(ext)).firstOrNull;
+                final installed = _installedFor(ext.packageName);
+                return Row(children: [
+                  Expanded(child: Text(
+                    installed?.reason ?? (installed == null ? 'Catalogue metadata only. Installation requires an Android APK and a valid repository signing key.' : 'Installed package status: ' + installed.status),
+                    style: TextStyle(color: installed == null ? muted : theme.colorScheme.error, fontSize: 10),
+                  )),
+                  if (installed == null)
+                    TextButton.icon(
+                      onPressed: store == null || _installingPackages.contains(ext.packageName) ? null : () => _installExtension(store, ext),
+                      icon: _installingPackages.contains(ext.packageName) ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.install_mobile_outlined, size: 16),
+                      label: const Text('Install'),
+                    ),
+                ]);
+              }),
             ]))],
           ));
         })),
