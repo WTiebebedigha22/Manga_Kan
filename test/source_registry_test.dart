@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:manga_kan/sources/extension_platform.dart';
 import 'package:manga_kan/sources/models/source_models.dart';
 import 'package:manga_kan/sources/source_adapter.dart';
@@ -57,6 +58,36 @@ void main() {
     await registry.refreshExtensions();
     expect(registry.extensions.single.status, 'incompatible');
     expect(registry.all, isEmpty);
+  });
+
+  test('persists and restores the selected default source', () async {
+    SharedPreferences.setMockInitialValues({});
+    final registry = SourceRegistry(
+      adapters: [FakeAdapter('mangadex'), FakeAdapter('alternate')],
+      extensionPlatform: FakePlatform(),
+    );
+    await registry.restoreDefaultSource();
+    expect(registry.defaultSourceId, 'mangadex');
+
+    expect(await registry.setDefaultSource('alternate'), isTrue);
+    final nextLaunch = SourceRegistry(
+      adapters: [FakeAdapter('mangadex'), FakeAdapter('alternate')],
+      extensionPlatform: FakePlatform(),
+    );
+    await nextLaunch.restoreDefaultSource();
+    expect(nextLaunch.defaultSourceId, 'alternate');
+    expect((await nextLaunch.popularDefault()).items.single.sourceId, 'alternate');
+  });
+
+  test('falls back when the saved source is no longer registered', () async {
+    SharedPreferences.setMockInitialValues({'manga_kan.default_source_id': 'removed-source'});
+    final registry = SourceRegistry(
+      adapters: [FakeAdapter('mangadex')],
+      extensionPlatform: FakePlatform(),
+    );
+    await registry.restoreDefaultSource();
+    expect(registry.defaultSourceId, 'mangadex');
+    expect((await registry.searchDefault('title')).items.single.sourceId, 'mangadex');
   });
 
   test('page image retains anti-hotlink headers', () {
