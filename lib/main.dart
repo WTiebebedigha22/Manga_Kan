@@ -409,7 +409,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
     }
 
     return ColoredBox(
-      color: const Color(0xFF0B0B0B),
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(0, 4, 0, 34),
         child: Center(
@@ -511,9 +511,9 @@ class _MangaKanShellState extends State<MangaKanShell> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(18),
         child: SizedBox(
-          height: 340,
+          height: MediaQuery.sizeOf(context).width < 600 ? 290 : 340,
           width: double.infinity,
           child: Stack(fit: StackFit.expand, children: [
             if (featured?.thumbnailUrl != null)
@@ -544,7 +544,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  color: const Color(0xFFF47521),
+                  color: themeController.accent,
                   child: const Text('MANGA_KAN FEATURED', style: TextStyle(color: Colors.black, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1)),
                 ),
                 const SizedBox(height: 13),
@@ -566,7 +566,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
                 const SizedBox(height: 15),
                 Wrap(spacing: 9, children: [
                   FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF47521), foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
+                    style: FilledButton.styleFrom(backgroundColor: themeController.accent, foregroundColor: Theme.of(context).colorScheme.onPrimary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                     onPressed: featured == null
                         ? () => setState(() => _destination = _Destination.sources)
                         : () { _serverController.text = featured.serverUrl; _openMangaDetails(featured.toSourceManga()); },
@@ -594,15 +594,15 @@ class _MangaKanShellState extends State<MangaKanShell> {
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: -.3)),
             const SizedBox(height: 3),
-            Text(subtitle, style: const TextStyle(color: Color(0xFFAAA5B0), fontSize: 10)),
+            Text(subtitle, style: const TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10)),
           ])),
           if (action != null)
-            TextButton(onPressed: onAction, child: Text(action, style: const TextStyle(color: Color(0xFFF47521), fontSize: 10, fontWeight: FontWeight.w900))),
+            TextButton(onPressed: onAction, child: Text(action, style: const TextStyle(color: themeController.accent, fontSize: 10, fontWeight: FontWeight.w900))),
         ]),
       );
 
   Widget _crunchyBrowseTile() => Material(
-        color: const Color(0xFF1A1A1A),
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(5),
         child: InkWell(
           onTap: () => setState(() => _destination = _Destination.sources),
@@ -613,13 +613,13 @@ class _MangaKanShellState extends State<MangaKanShell> {
               Container(
                 width: 54, height: 54,
                 decoration: BoxDecoration(color: const Color(0xFFF47521).withOpacity(.14), borderRadius: BorderRadius.circular(5)),
-                child: const Icon(Icons.travel_explore_rounded, color: Color(0xFFF47521), size: 27),
+                child: const Icon(Icons.travel_explore_rounded, color: themeController.accent, size: 27),
               ),
               const SizedBox(width: 14),
               const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Explore supported sources', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                 SizedBox(height: 4),
-                Text('Choose a catalogue to browse real titles, chapters and series.', style: TextStyle(color: Color(0xFFAAA5B0), fontSize: 10, height: 1.35)),
+                Text('Choose a catalogue to browse real titles, chapters and series.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10, height: 1.35)),
               ])),
               const Icon(Icons.chevron_right_rounded, color: Colors.white70),
             ]),
