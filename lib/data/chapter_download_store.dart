@@ -92,10 +92,10 @@ class ChapterDownloadStore {
       for (var i = 0; i < pageUrls.length; i++) {
         final source = pageUrls[i];
         final uri = Uri.tryParse(source.startsWith('http://') || source.startsWith('https://') ? source : normalized + (source.startsWith('/') ? '' : '/') + source);
-        if (uri == null || !uri.hasAuthority || (uri.scheme != 'http' && uri.scheme != 'https')) throw FormatException('Invalid page URL at page \${i + 1}.');
+        if (uri == null || !uri.hasAuthority || (uri.scheme != 'http' && uri.scheme != 'https')) throw FormatException('Invalid page URL at page ' + (i + 1).toString() + '.');
         final headers = i < pageHeaders.length ? pageHeaders[i] : const <String, String>{};
         final response = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 45));
-        if (response.statusCode < 200 || response.statusCode >= 300 || response.bodyBytes.isEmpty) throw HttpException('Page \${i + 1} returned HTTP \${response.statusCode}.', uri: uri);
+        if (response.statusCode < 200 || response.statusCode >= 300 || response.bodyBytes.isEmpty) throw HttpException('Page ' + (i + 1).toString() + ' returned HTTP ' + response.statusCode.toString() + '.', uri: uri);
         final extension = _extension(response.headers['content-type']);
         final file = File(folder.path + '/page_' + (i + 1).toString().padLeft(4, '0') + '.' + extension);
         final temporary = File(file.path + '.part');
