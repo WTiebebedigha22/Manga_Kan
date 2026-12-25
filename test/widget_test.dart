@@ -19,7 +19,7 @@ void main() {
 
     expect(find.text('Manga_kan'), findsOneWidget);
     expect(find.text('MANGA_KAN FEATURED'), findsOneWidget);
-    expect(find.text('Stories worth\nstaying up for.'), findsOneWidget);
+    expect(find.text('Your next story starts here'), findsOneWidget);
     expect(find.text('Discover Manga'), findsOneWidget);
     expect(find.text('Explore supported sources'), findsOneWidget);
     expect(find.text('A fresh world of stories awaits'), findsOneWidget);
