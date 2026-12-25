@@ -70,7 +70,8 @@ class KeiyoushiStoreClient {
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       throw const KeiyoushiStoreException('Enter a valid HTTPS repository URL.');
     }
-    final response = await _get(uri);
+    final sourceUri = _normalizeRepositoryUri(uri);
+    final response = await _get(sourceUri);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw KeiyoushiStoreException('Repository returned HTTP ${response.statusCode}.');
     }
@@ -78,8 +79,8 @@ class KeiyoushiStoreClient {
     dynamic decoded;
     try { decoded = jsonDecode(body); } catch (_) {
       // Mihon users may paste an index.pb URL directly instead of repo.json.
-      if (uri.path.toLowerCase().endsWith('.pb')) {
-        return fetch(indexUrl: uri.toString());
+      if (sourceUri.path.toLowerCase().endsWith('.pb')) {
+        return fetch(indexUrl: sourceUri.toString());
       }
       throw const KeiyoushiStoreException('URL is neither a valid repo.json nor an index.pb catalogue.');
     }
@@ -99,7 +100,7 @@ class KeiyoushiStoreClient {
     if (index is! String || index.isEmpty) {
       throw const KeiyoushiStoreException('This repo.json has no index_v2/index URL.');
     }
-    final indexUri = uri.resolve(index);
+    final indexUri = sourceUri.resolve(index);
     final store = await fetch(indexUrl: indexUri.toString());
     final meta = decoded['meta'];
     if (meta is Map<String, dynamic>) {
@@ -224,6 +225,7 @@ class KeiyoushiStoreClient {
     if (prefix.startsWith('<!doctype html') || prefix.startsWith('<html') || prefix.startsWith('<?xml')) {
       throw const KeiyoushiStoreException('The repository URL returned a web page, not an extension catalogue. Use the raw index.pb or repo.json URL.');
     }
+    try {
     final index = _ProtoMessage(bytes);
     final name = index.string(1);
     final badge = index.string(2);
@@ -248,6 +250,33 @@ class KeiyoushiStoreClient {
       indexUrl: indexUrl,
       extensions: List.unmodifiable(_parseExtensionList(list)),
     );
+    } catch (error) {
+      // Keiyoushi also publishes JSON catalogues. If a mirror serves a
+      // protobuf variant this lightweight reader cannot decode, try the
+      // sibling JSON indexes before reporting a wire-format error.
+      for (final name in const ['index.min.json', 'index.json']) {
+        try {
+          final fallback = uri.resolve(name);
+          final result = await fetch(indexUrl: fallback.toString());
+          if (result.extensions.isNotEmpty) return result;
+        } catch (_) {
+          // Try the next published catalogue representation.
+        }
+      }
+      throw KeiyoushiStoreException(
+        'Could not read this repository catalogue ($error). Tried index.min.json and index.json fallbacks; verify the repository URL or choose a supported catalogue.',
+      );
+    }
+  }
+
+  Uri _normalizeRepositoryUri(Uri uri) {
+    if (uri.host != 'github.com') return uri;
+    final parts = uri.pathSegments.where((part) => part.isNotEmpty).toList();
+    if (parts.length >= 5 && (parts[2] == 'blob' || parts[2] == 'raw')) {
+      return Uri.https('raw.githubusercontent.com',
+        '/${parts[0]}/${parts[1]}/${parts[3]}/${parts.skip(4).join('/')}');
+    }
+    return uri;
   }
 
   Future<_ProtoMessage> _fetchMessage(Uri uri) async {
