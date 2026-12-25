@@ -19,6 +19,7 @@ class MangaKanNotifications {
   static final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
   static bool _initialized = false;
+  static bool _workmanagerInitialized = false;
 
   static Future<void> initialize({bool scheduleIfEnabled = true}) async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
@@ -69,7 +70,10 @@ class MangaKanNotifications {
 
   static Future<void> _schedule() async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
-    await Workmanager().initialize(mangaKanBackgroundDispatcher);
+    if (!_workmanagerInitialized) {
+      await Workmanager().initialize(mangaKanBackgroundDispatcher);
+      _workmanagerInitialized = true;
+    }
     await Workmanager().registerPeriodicTask(
       'manga-kan-external-updates',
       _taskName,
