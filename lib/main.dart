@@ -571,7 +571,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
                     style: FilledButton.styleFrom(backgroundColor: themeController.accent, foregroundColor: Theme.of(context).colorScheme.onPrimary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                     onPressed: featured == null
                         ? () => setState(() => _destination = _Destination.sources)
-                        : () { _serverController.text = featured.serverUrl; _openMangaDetails(featured.toSourceManga()); },
+                        : () => _openSavedManga(featured),
                     icon: const Icon(Icons.play_arrow_rounded, size: 18),
                     label: Text(featured == null ? 'EXPLORE SOURCES' : 'VIEW SERIES', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 10)),
                   ),
@@ -696,9 +696,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
 
   Widget _savedCover(SavedManga item, {BoxFit fit = BoxFit.cover, double width = 118, double height = 156}) {
     final raw = item.thumbnailUrl;
-    final url = raw == null ? null : raw.startsWith('http')
-        ? raw
-        : '${item.serverUrl}${raw.startsWith('/') ? '' : '/'}$raw';
+    final url = raw == null || !raw.startsWith('http') ? null : raw;
     if (url == null || url.isEmpty) {
       return Container(
         width: width, height: height,
@@ -720,10 +718,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
         width: 126,
         child: InkWell(
           borderRadius: BorderRadius.circular(13),
-          onTap: () {
-            _serverController.text = item.serverUrl;
-            _openMangaDetails(item.toSourceManga());
-          },
+          onTap: () => _openSavedManga(item),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             ClipRRect(borderRadius: BorderRadius.circular(11), child: Stack(children: [
               _savedCover(item, width: 126, height: 160),
@@ -1038,10 +1033,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
     setState(() => _library = updated);
   }
 
-  bool _isSaved(SourceManga manga) => _library.any(
-    (item) => item.id == manga.id && item.serverUrl == _serverController.text.trim(),
-  );
-
   Widget _libraryView() {
     if (_library.isEmpty) {
       return _emptyState(
@@ -1066,9 +1057,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
               : ClipRRect(
                   borderRadius: BorderRadius.circular(7),
                   child: Image.network(
-                    item.thumbnailUrl!.startsWith('http')
-                      ? item.thumbnailUrl!
-                      : '${item.serverUrl}${item.thumbnailUrl!.startsWith('/') ? '' : '/'}${item.thumbnailUrl}',
+                    item.thumbnailUrl!.startsWith('http') ? item.thumbnailUrl! : '',
                     width: 44,
                     height: 58,
                     fit: BoxFit.cover,
