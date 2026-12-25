@@ -49,8 +49,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     super.initState();
     _restoreLibrary();
     _checkUpdates();
-    _loadPopular();
-    _loadLatest();
+    _refreshSources();
   }
 
   @override
@@ -224,6 +223,16 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   }
 
 
+  Future<void> _refreshSources() async {
+    try {
+      await _sourceRegistry.refreshExtensions();
+    } catch (_) {
+      // Native Dart sources remain usable if Android extension discovery fails.
+    }
+    if (!mounted) return;
+    await Future.wait([_loadPopular(), _loadLatest()]);
+  }
+
   DirectManga _toDirectManga(source_models.MangaCard item) => DirectManga(
     id: item.id,
     title: item.title,
@@ -237,9 +246,13 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   Future<void> _loadPopular() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final page = await _sourceRegistry['mangadex']!.getPopular();
+      final result = await _sourceRegistry.popularAll();
       if (!mounted) return;
-      setState(() { _popular = page.items.map(_toDirectManga).toList(growable: false); _loading = false; });
+      setState(() {
+        _popular = result.items.map(_toDirectManga).toList(growable: false);
+        _error = result.items.isEmpty && result.failures.isNotEmpty ? result.failures.map((failure) => failure.sourceId + ': ' + failure.error.toString()).join(' · ') : null;
+        _loading = false;
+      });
     } catch (e) {
       if (mounted) setState(() { _error = e.toString(); _loading = false; });
     }
@@ -247,8 +260,12 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
 
   Future<void> _loadLatest() async {
     try {
-      final page = await _sourceRegistry['mangadex']!.getLatest();
-      if (mounted) setState(() { _latest = page.items.map(_toDirectManga).toList(growable: false); _latestLoading = false; });
+      final result = await _sourceRegistry.latestAll();
+      if (mounted) setState(() {
+        _latest = result.items.map(_toDirectManga).toList(growable: false);
+        _latestError = result.items.isEmpty && result.failures.isNotEmpty ? result.failures.map((failure) => failure.sourceId + ': ' + failure.error.toString()).join(' · ') : null;
+        _latestLoading = false;
+      });
     } catch (e) {
       if (mounted) setState(() { _latestError = e.toString(); _latestLoading = false; });
     }
@@ -261,8 +278,12 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     }
     setState(() { _searching = true; _searchError = null; });
     try {
-      final page = await _sourceRegistry['mangadex']!.search(query);
-      if (mounted) setState(() { _results = page.items.map(_toDirectManga).toList(growable: false); _searching = false; });
+      final result = await _sourceRegistry.searchAll(query);
+      if (mounted) setState(() {
+        _results = result.items.map(_toDirectManga).toList(growable: false);
+        _searchError = result.items.isEmpty && result.failures.isNotEmpty ? result.failures.map((failure) => failure.sourceId + ': ' + failure.error.toString()).join(' · ') : null;
+        _searching = false;
+      });
     } catch (e) {
       if (mounted) setState(() { _searchError = e.toString(); _searching = false; });
     }
@@ -312,8 +333,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
                   _popular = [];
                   _latest = [];
                 });
-                _loadPopular();
-                _loadLatest();
+                _refreshSources();
                 if (_search.text.trim().isNotEmpty) _searchManga(_search.text);
               },
             ),
