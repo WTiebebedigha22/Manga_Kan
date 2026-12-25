@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../data/app_updates_service.dart';
 import '../data/manga_source.dart';
+import '../data/manga_library_store.dart';
 import '../data/sources/mangadex_source.dart';
 import 'keiyoushi_catalog_page.dart';
 
@@ -58,38 +59,93 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
 
   Future<void> _restoreLibrary() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('manga_kan_native_library_v1');
-    if (raw == null) return;
-    try {
-      final rows = (jsonDecode(raw) as List<dynamic>).whereType<Map<String, dynamic>>();
-      if (!mounted) return;
-      setState(() {
-        for (final row in rows) {
-          final manga = DirectManga(
-            id: row['id']?.toString() ?? '',
-            title: row['title']?.toString() ?? 'Untitled',
-            description: row['description']?.toString(),
-            coverUrl: Uri.tryParse(row['coverUrl']?.toString() ?? ''),
-            status: row['status']?.toString(),
-            author: row['author']?.toString(),
-            tags: (row['tags'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList(),
-          );
-          _library[manga.id] = manga;
+    final store = MangaLibraryStore(prefs);
+
+    // Migrate the earlier native-only key into the shared library. The old
+    // key is removed only after every record has been safely persisted.
+    final legacyRaw = prefs.getString('manga_kan_native_library_v1');
+    if (legacyRaw != null && legacyRaw.isNotEmpty) {
+      try {
+        final rows = jsonDecode(legacyRaw) as List<dynamic>;
+        for (final value in rows) {
+          if (value is! Map<String, dynamic>) continue;
+          final sourceMangaId = value['id']?.toString() ?? '';
+          if (sourceMangaId.isEmpty) continue;
+          await store.save(SavedManga(
+            id: _stableLibraryId('mangadex', sourceMangaId),
+            title: value['title']?.toString() ?? 'Untitled',
+            serverUrl: 'mangadex://',
+            description: value['description']?.toString(),
+            thumbnailUrl: value['coverUrl']?.toString(),
+            status: value['status']?.toString(),
+            author: value['author']?.toString(),
+            genres: (value['tags'] as List<dynamic>? ?? const [])
+                .map((tag) => tag.toString()).toList(),
+            sourceId: 'mangadex',
+            sourceMangaId: sourceMangaId,
+          ));
         }
-      });
-    } catch (_) {}
+        await prefs.remove('manga_kan_native_library_v1');
+      } catch (_) {
+        // Keep the legacy value intact if migration encounters malformed data.
+      }
+    }
+
+    final nativeItems = store.load().where((item) =>
+        item.sourceId == 'mangadex' && item.sourceMangaId != null);
+    if (!mounted) return;
+    setState(() {
+      _library
+        ..clear()
+        ..addEntries(nativeItems.map((item) {
+          final manga = DirectManga(
+            id: item.sourceMangaId!,
+            title: item.title,
+            description: item.description,
+            coverUrl: Uri.tryParse(item.thumbnailUrl ?? ''),
+            status: item.status,
+            author: item.author,
+            tags: item.genres,
+          );
+          return MapEntry(manga.id, manga);
+        }));
+    });
   }
 
-  Future<void> _persistLibrary() async {
+  int _stableLibraryId(String sourceId, String mangaId) {
+    // FNV-1a 32-bit: deterministic across launches and Dart runtimes.
+    var hash = 0x811c9dc5;
+    for (final unit in '$sourceId:$mangaId'.codeUnits) {
+      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+    }
+    return hash & 0x7fffffff;
+  }
+
+  Future<void> _toggleLibrary(DirectManga manga) async {
     final prefs = await SharedPreferences.getInstance();
-    final rows = _library.values.map((m) => <String, dynamic>{
-      'id': m.id, 'title': m.title, 'description': m.description,
-      'coverUrl': m.coverUrl?.toString(), 'status': m.status,
-      'author': m.author, 'tags': m.tags,
-    }).toList();
-    await prefs.setString('manga_kan_native_library_v1', jsonEncode(rows));
+    final store = MangaLibraryStore(prefs);
+    final saved = SavedManga(
+      id: _stableLibraryId('mangadex', manga.id),
+      title: manga.title,
+      serverUrl: 'mangadex://',
+      author: manga.author,
+      thumbnailUrl: manga.coverUrl?.toString(),
+      description: manga.description,
+      status: manga.status,
+      genres: manga.tags,
+      sourceId: 'mangadex',
+      sourceMangaId: manga.id,
+    );
+    if (_library.containsKey(manga.id)) {
+      await store.remove(saved);
+      if (!mounted) return;
+      setState(() => _library.remove(manga.id));
+    } else {
+      await store.save(saved);
+      if (!mounted) return;
+      setState(() => _library[manga.id] = manga);
+    }
   }
-
 
   Future<void> _checkUpdates() async {
     if (mounted) setState(() => _updatesLoading = true);
