@@ -8,6 +8,11 @@ import 'data/manga_kan_notifications.dart';
 import 'theme/app_theme.dart';
 import 'features/reader_page.dart';
 import 'features/native_source_hub.dart';
+import 'features/source_manga_details_page.dart';
+import 'features/source_reader_page.dart';
+import 'sources/source_registry.dart';
+import 'sources/mangadex_source_adapter.dart';
+import 'sources/models/source_models.dart' as source_models;
 import 'widgets/liquid_glass.dart';
 
 const _surface = Color(0xFF191522);
@@ -194,6 +199,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
   late final MangaLibraryStore _libraryStore;
   late final ReadingProgressStore _progressStore;
   late final ChapterDownloadStore _downloadStore;
+  late final SourceRegistry _sourceRegistry;
+  late final MangaDexSourceAdapter _mangaDexAdapter;
   List<DownloadedChapter> _downloads = [];
   final Map<String, String> _downloadActivity = {};
   List<SavedManga> _library = [];
@@ -202,6 +209,9 @@ class _MangaKanShellState extends State<MangaKanShell> {
   void initState() {
     super.initState();
     _api = SuwayomiApi();
+    _mangaDexAdapter = MangaDexSourceAdapter();
+    _sourceRegistry = SourceRegistry(adapters: [_mangaDexAdapter]);
+    _sourceRegistry.refreshExtensions().catchError((_) {});
     _libraryStore = MangaLibraryStore(widget.preferences);
     _progressStore = ReadingProgressStore(widget.preferences);
     _downloadStore = ChapterDownloadStore(widget.preferences);
@@ -219,6 +229,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
   void dispose() {
     _serverController.dispose();
     _api.close();
+    _mangaDexAdapter.close();
     _downloadStore.close();
     super.dispose();
   }
@@ -849,30 +860,40 @@ class _MangaKanShellState extends State<MangaKanShell> {
   );
 
   Future<void> _resumeReading(ReadingProgress item) async {
-    if (item.serverUrl.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This reading entry has no source server saved yet.')),
+    if (item.sourceId != null && item.mangaId != null && item.sourceChapterId != null) {
+      final source = _sourceRegistry[item.sourceId!];
+      if (source == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This source is not currently installed and enabled.')));
+        return;
+      }
+      final chapter = source_models.ChapterInfo(
+        sourceId: item.sourceId!,
+        mangaId: item.mangaId!,
+        id: item.sourceChapterId!,
+        name: item.chapterName,
+        pageCount: item.pageCount,
       );
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourceReaderPage(
+        source: source,
+        chapter: chapter,
+        mangaId: item.mangaId!,
+        mangaTitle: item.mangaTitle,
+        progressStore: _progressStore,
+        downloadStore: _downloadStore,
+      )));
+      return;
+    }
+    if (item.serverUrl.isEmpty || item.serverUrl.startsWith('source://')) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This legacy reading entry cannot be resumed without its original server.')));
       return;
     }
     _serverController.text = item.serverUrl;
-    final chapter = MangaChapter(
-      id: item.chapterId,
-      name: item.chapterName,
-      chapterNumber: 0,
-      pageCount: item.pageCount,
-    );
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => MangaReaderPage(
-        api: _api,
-        serverUrl: item.serverUrl,
-        chapter: chapter,
-        progressStore: _progressStore,
-        mangaTitle: item.mangaTitle,
-      ),
-    ));
+    final chapter = MangaChapter(id: item.chapterId, name: item.chapterName, chapterNumber: 0, pageCount: item.pageCount);
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MangaReaderPage(
+      api: _api, serverUrl: item.serverUrl, chapter: chapter,
+      progressStore: _progressStore, mangaTitle: item.mangaTitle,
+    )));
   }
-
 
   String _absoluteImageUrl(String path) {
     final base = _serverController.text.trim().replaceAll(RegExp(r'/+$'), '');
