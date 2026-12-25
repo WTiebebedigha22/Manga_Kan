@@ -28,7 +28,6 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
   final Map<String, String> _errors = {};
   final SourceRegistry _extensionRegistry = SourceRegistry();
   List<ExtensionDescriptor> _installedExtensions = const [];
-  final Set<String> _installingPackages = {};
   bool _loading = true, _showNsfw = false;
   String _query = '';
 
@@ -69,62 +68,6 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
       if (item.packageName == packageName) return item;
     }
     return null;
-  }
-
-  KeiyoushiStore? _storeForExtension(KeiyoushiExtension extension) {
-    for (final store in _stores.values) {
-      if (store.extensions.contains(extension)) return store;
-    }
-    return null;
-  }
-
-  Future<void> _installExtension(KeiyoushiStore store, KeiyoushiExtension extension) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      _notice('Mihon APK extensions can only be installed on Android. Native Dart sources remain cross-platform.');
-      return;
-    }
-    final fingerprint = store.signingKey.replaceAll(':', '').replaceAll(' ', '').toLowerCase();
-    if (extension.apkUrl.isEmpty || fingerprint.length != 64) {
-      _notice('This catalogue entry has no valid APK URL or repository signing fingerprint.');
-      return;
-    }
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Trust and install extension?'),
-        content: SelectableText(
-          extension.name + '\n\nPackage: ' + extension.packageName +
-          '\nRepository: ' + store.name +
-          '\nSigning key (SHA-256):\n' + fingerprint +
-          '\n\nExtensions are third-party code and run with Manga_kan process permissions. The signature will be checked against this repository key before Android installation. Execution remains disabled if the compatible Mihon runtime is unavailable.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Trust key and install')),
-        ],
-      ),
-    );
-    if (approved != true) return;
-    setState(() => _installingPackages.add(extension.packageName));
-    try {
-      await _extensionRegistry.trustExtensionFingerprint(fingerprint);
-      final result = await _extensionRegistry.installExtension(
-        url: extension.apkUrl,
-        packageName: extension.packageName,
-        expectedSigningFingerprint: fingerprint,
-      );
-      final status = result['status']?.toString();
-      if (status == 'permission_required') {
-        _notice('Allow Manga_kan to install unknown apps in Android settings, then tap Install again.');
-      } else {
-        _notice('Android package installer opened. After installation, refresh installed extensions to see compatibility status.');
-      }
-      await _refreshInstalledExtensions();
-    } catch (error) {
-      _notice('Extension installation failed: ' + error.toString());
-    } finally {
-      if (mounted) setState(() => _installingPackages.remove(extension.packageName));
-    }
   }
 
   Future<void> _persist() async {
@@ -255,7 +198,6 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
               ...ext.sources.map((s) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.menu_book_outlined, size: 16), title: Text(s.name, style: const TextStyle(fontSize: 11)), subtitle: Text(s.language + ' · ' + s.homeUrl, style: TextStyle(fontSize: 9, color: muted)))),
               const SizedBox(height: 8),
               Builder(builder: (context) {
-                final store = _storeForExtension(ext);
                 final installed = _installedFor(ext.packageName);
                 return Align(alignment: Alignment.centerLeft, child: Text(
                   installed?.reason ?? (installed == null ? 'Repository entry found. Source execution is not available until the compatible runtime is bundled.' : 'Installed package status: ' + installed.status),
