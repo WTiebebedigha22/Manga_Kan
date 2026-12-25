@@ -74,11 +74,11 @@ jobs:
               if "dependencies {" in content:
                   content = content.replace(
                       "dependencies {",
-                      "dependencies {\\n" + dependency,
+                      "dependencies {\n" + dependency,
                       1,
                   )
               else:
-                  content += "\\ndependencies {\\n" + dependency + "\\n}\\n"
+                  content += "\ndependencies {\n" + dependency + "\n}\n"
           gradle.write_text(content)
           print("Configured compileSdk 37 and core library desugaring.")
           PY
