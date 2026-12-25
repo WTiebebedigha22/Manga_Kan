@@ -6,6 +6,9 @@ import '../data/app_updates_service.dart';
 import '../data/manga_source.dart';
 import '../data/manga_library_store.dart';
 import '../data/sources/mangadex_source.dart';
+import '../sources/mangadex_source_adapter.dart';
+import '../sources/source_registry.dart';
+import '../sources/models/source_models.dart' as source_models;
 import 'keiyoushi_catalog_page.dart';
 
 const _bg = Color(0xFF100D17);
@@ -23,6 +26,7 @@ class NativeSourceHubPage extends StatefulWidget {
 class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   String _languageCode = 'en';
   late MangaDexSource _source = MangaDexSource(languageCode: _languageCode);
+  late SourceRegistry _sourceRegistry = SourceRegistry(adapters: [MangaDexSourceAdapter(source: _source)]);
   final TextEditingController _search = TextEditingController();
   final AppUpdatesService _updatesService = AppUpdatesService();
   List<AppUpdateItem> _updates = [];
@@ -218,12 +222,23 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     );
   }
 
+
+  DirectManga _toDirectManga(source_models.MangaCard item) => DirectManga(
+    id: item.id,
+    title: item.title,
+    description: item.description,
+    coverUrl: item.coverUrl,
+    status: item.status,
+    author: item.author,
+    tags: item.tags,
+  );
+
   Future<void> _loadPopular() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final page = await _source.popular();
+      final page = await _sourceRegistry['mangadex']!.getPopular();
       if (!mounted) return;
-      setState(() { _popular = page.items; _loading = false; });
+      setState(() { _popular = page.items.map(_toDirectManga).toList(growable: false); _loading = false; });
     } catch (e) {
       if (mounted) setState(() { _error = e.toString(); _loading = false; });
     }
@@ -231,8 +246,8 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
 
   Future<void> _loadLatest() async {
     try {
-      final page = await _source.latest();
-      if (mounted) setState(() { _latest = page.items; _latestLoading = false; });
+      final page = await _sourceRegistry['mangadex']!.getLatest();
+      if (mounted) setState(() { _latest = page.items.map(_toDirectManga).toList(growable: false); _latestLoading = false; });
     } catch (e) {
       if (mounted) setState(() { _latestError = e.toString(); _latestLoading = false; });
     }
@@ -245,8 +260,8 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     }
     setState(() { _searching = true; _searchError = null; });
     try {
-      final page = await _source.search(query);
-      if (mounted) setState(() { _results = page.items; _searching = false; });
+      final page = await _sourceRegistry['mangadex']!.search(query);
+      if (mounted) setState(() { _results = page.items.map(_toDirectManga).toList(growable: false); _searching = false; });
     } catch (e) {
       if (mounted) setState(() { _searchError = e.toString(); _searching = false; });
     }
@@ -292,6 +307,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
                 setState(() {
                   _languageCode = value;
                   _source = MangaDexSource(languageCode: value);
+                  _sourceRegistry = SourceRegistry(adapters: [MangaDexSourceAdapter(source: _source)]);
                   _popular = [];
                   _latest = [];
                 });
