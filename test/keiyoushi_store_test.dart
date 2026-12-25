@@ -138,6 +138,29 @@ void main() {
     );
   });
 
+
+  test('normalizes GitHub blob repository URLs and loads JSON fallback when protobuf is invalid', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      expect(request.url.host, 'raw.githubusercontent.com');
+      if (request.url.path.endsWith('/repo.json')) {
+        return http.Response(jsonEncode({'index_v2': 'index.pb', 'meta': {'name': 'GitHub Mirror'}}), 200);
+      }
+      if (request.url.path.endsWith('/index.pb')) {
+        return http.Response.bytes([0x0f], 200);
+      }
+      expect(request.url.path, '/owner/extensions/repo/index.min.json');
+      return http.Response(jsonEncode([
+        {'name': 'MangaDex', 'pkg': 'example.mangadex', 'sources': []}
+      ]), 200);
+    }));
+    addTearDown(client.close);
+    final store = await client.fetchRepository(
+      'https://github.com/owner/extensions/blob/repo/repo.json',
+    );
+    expect(store.name, 'GitHub Mirror');
+    expect(store.extensions.single.name, 'MangaDex');
+  });
+
   test('rejects non-HTTPS repository URLs', () async {
     final client = KeiyoushiStoreClient(client: MockClient((_) async => http.Response('', 200)));
     addTearDown(client.close);
