@@ -85,7 +85,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
             author: value['author']?.toString(),
             genres: (value['tags'] as List<dynamic>? ?? const [])
                 .map((tag) => tag.toString()).toList(),
-            sourceId: 'mangadex',
+            sourceId: manga.sourceId,
             sourceMangaId: sourceMangaId,
           ));
         }
@@ -105,16 +105,19 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
           final manga = DirectManga(
             id: item.sourceMangaId!,
             title: item.title,
+            sourceId: item.sourceId,
             description: item.description,
             coverUrl: Uri.tryParse(item.thumbnailUrl ?? ''),
             status: item.status,
             author: item.author,
             tags: item.genres,
           );
-          return MapEntry(manga.id, manga);
+          return MapEntry(_libraryKey(manga), manga);
         }));
     });
   }
+
+  String _libraryKey(DirectManga manga) => '${manga.sourceId}:${manga.id}';
 
   int _stableLibraryId(String sourceId, String mangaId) {
     // FNV-1a 32-bit: deterministic across launches and Dart runtimes.
@@ -129,7 +132,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     final prefs = await SharedPreferences.getInstance();
     final store = MangaLibraryStore(prefs);
     final saved = SavedManga(
-      id: _stableLibraryId('mangadex', manga.id),
+      id: _stableLibraryId(manga.sourceId, manga.id),
       title: manga.title,
       serverUrl: 'mangadex://',
       author: manga.author,
@@ -137,17 +140,17 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
       description: manga.description,
       status: manga.status,
       genres: manga.tags,
-      sourceId: 'mangadex',
+      sourceId: manga.sourceId,
       sourceMangaId: manga.id,
     );
-    if (_library.containsKey(manga.id)) {
+    if (_library.containsKey(_libraryKey(manga))) {
       await store.remove(saved);
       if (!mounted) return;
-      setState(() => _library.remove(manga.id));
+      setState(() => _library.remove(_libraryKey(manga)));
     } else {
       await store.save(saved);
       if (!mounted) return;
-      setState(() => _library[manga.id] = manga);
+      setState(() => _library[_libraryKey(manga)] = manga);
     }
   }
 
@@ -256,6 +259,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   DirectManga _toDirectManga(source_models.MangaCard item) => DirectManga(
     id: item.id,
     title: item.title,
+    sourceId: item.sourceId,
     description: item.description,
     coverUrl: item.coverUrl,
     status: item.status,
@@ -523,7 +527,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
 
   void _details(DirectManga manga) => Navigator.of(context).push(MaterialPageRoute<void>(
     builder: (_) => SourceMangaDetailsPage(
-      source: _sourceRegistry['mangadex']!,
+      source: _sourceRegistry[manga.sourceId]!,
       manga: source_models.MangaCard(
         sourceId: 'mangadex',
         id: manga.id,
@@ -535,7 +539,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
         tags: manga.tags,
         language: _languageCode,
       ),
-      saved: _library.containsKey(manga.id),
+      saved: _library.containsKey(_libraryKey(manga)),
       onSave: () => _toggleLibrary(manga),
     ),
   ));
