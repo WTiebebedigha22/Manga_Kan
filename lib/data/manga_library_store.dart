@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'suwayomi_api.dart';
 
 class SavedManga {
   const SavedManga({
@@ -33,18 +32,6 @@ class SavedManga {
   /// Provider-owned manga identifier (may be non-numeric, e.g. a UUID).
   final String? sourceMangaId;
 
-  factory SavedManga.fromManga(SourceManga manga, String serverUrl) => SavedManga(
-    id: manga.id,
-    title: manga.title,
-    serverUrl: serverUrl,
-    author: manga.author,
-    thumbnailUrl: manga.thumbnailUrl,
-    description: manga.description,
-    artist: manga.artist,
-    status: manga.status,
-    genres: manga.genres,
-  );
-
   factory SavedManga.fromJson(Map<String, dynamic> json) => SavedManga(
     id: int.parse(json['id'].toString()),
     title: json['title'] as String? ?? 'Untitled',
@@ -73,17 +60,7 @@ class SavedManga {
     'sourceMangaId': sourceMangaId,
   };
 
-  SourceManga toSourceManga() => SourceManga(
-    id: id,
-    title: title,
-    author: author,
-    thumbnailUrl: thumbnailUrl,
-    description: description,
-    artist: artist,
-    status: status,
-    genres: genres,
-    inLibrary: true,
-  );
+
 }
 
 class MangaLibraryStore {
