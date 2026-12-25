@@ -103,23 +103,28 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(children: [
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = theme.colorScheme.primary;
+    final panel = theme.colorScheme.surface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Column(children: [
     Padding(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
       child: Row(children: [
         const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Manga sources', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
           SizedBox(height: 4),
-          Text('Add the repositories you want to use.', style: TextStyle(color: _muted, fontSize: 12)),
+          Text('Add the repositories you want to use.', style: TextStyle(color: muted, fontSize: 12)),
         ])),
         IconButton(tooltip: 'Refresh all', onPressed: _repositories.isEmpty ? null : () { for (final r in _repositories) { _refresh(r); } }, icon: const Icon(Icons.refresh_rounded)),
       ]),
     ),
     Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _lavender.withOpacity(.15))),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: accent.withOpacity(.18))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('ADD REPOSITORY', style: TextStyle(color: _lavender, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800)),
+        const Text('ADD REPOSITORY', style: TextStyle(color: accent, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
         TextField(controller: _nameController, decoration: const InputDecoration(labelText: 'Name (optional)', hintText: 'My manga repository')),
         const SizedBox(height: 6),
@@ -174,9 +179,10 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
           ));
         })),
     Container(width: double.infinity, margin: const EdgeInsets.fromLTRB(14, 0, 14, 12), padding: const EdgeInsets.all(11),
-      decoration: BoxDecoration(color: _violet.withOpacity(.1), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: accent.withOpacity(.10), borderRadius: BorderRadius.circular(12)),
       child: const Text('Manga_kan reads repository catalogues (repo.json and index.pb). Installing or running extension APKs requires a compatible extension runtime; adding a repository alone does not enable that runtime.', style: TextStyle(color: _muted, fontSize: 10, height: 1.4))),
   ]);
+  }
 
 }
 
