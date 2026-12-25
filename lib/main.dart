@@ -1052,12 +1052,12 @@ class _MangaKanShellState extends State<MangaKanShell> {
           borderRadius: BorderRadius.circular(14),
           child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-            leading: item.thumbnailUrl == null
+            leading: item.thumbnailUrl == null || !item.thumbnailUrl!.startsWith('http')
               ? const CircleAvatar(backgroundColor: _surfaceAlt, child: Icon(Icons.menu_book_outlined, color: _lavender))
               : ClipRRect(
                   borderRadius: BorderRadius.circular(7),
                   child: Image.network(
-                    item.thumbnailUrl!.startsWith('http') ? item.thumbnailUrl! : '',
+                    item.thumbnailUrl!,
                     width: 44,
                     height: 58,
                     fit: BoxFit.cover,
