@@ -71,6 +71,13 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
     return null;
   }
 
+  KeiyoushiStore? _storeForExtension(KeiyoushiExtension extension) {
+    for (final store in _stores.values) {
+      if (store.extensions.contains(extension)) return store;
+    }
+    return null;
+  }
+
   Future<void> _installExtension(KeiyoushiStore store, KeiyoushiExtension extension) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       _notice('Mihon APK extensions can only be installed on Android. Native Dart sources remain cross-platform.');
@@ -86,10 +93,10 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
       builder: (context) => AlertDialog(
         title: const Text('Trust and install extension?'),
         content: SelectableText(
-          extension.name + '\\n\\nPackage: ' + extension.packageName +
-          '\\nRepository: ' + store.name +
-          '\\nSigning key (SHA-256):\\n' + fingerprint +
-          '\\n\\nExtensions are third-party code and run with Manga_kan process permissions. The signature will be checked against this repository key before Android installation. Execution remains disabled if the compatible Mihon runtime is unavailable.',
+          extension.name + '\n\nPackage: ' + extension.packageName +
+          '\nRepository: ' + store.name +
+          '\nSigning key (SHA-256):\n' + fingerprint +
+          '\n\nExtensions are third-party code and run with Manga_kan process permissions. The signature will be checked against this repository key before Android installation. Execution remains disabled if the compatible Mihon runtime is unavailable.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
@@ -248,7 +255,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
               ...ext.sources.map((s) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.menu_book_outlined, size: 16), title: Text(s.name, style: const TextStyle(fontSize: 11)), subtitle: Text(s.language + ' · ' + s.homeUrl, style: TextStyle(fontSize: 9, color: muted)))),
               const SizedBox(height: 8),
               Builder(builder: (context) {
-                final store = _stores.values.where((value) => value.extensions.contains(ext)).firstOrNull;
+                final store = _storeForExtension(ext);
                 final installed = _installedFor(ext.packageName);
                 return Row(children: [
                   Expanded(child: Text(
