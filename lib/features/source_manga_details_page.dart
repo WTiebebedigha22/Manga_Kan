@@ -17,7 +17,23 @@ class SourceMangaDetailsPage extends StatefulWidget {
 }
 
 class _SourceMangaDetailsPageState extends State<SourceMangaDetailsPage> {
-  late final Future<MangaDetails> _details = widget.source.getDetails(widget.manga.id);
+  late final Future<MangaDetails> _details = _loadDetails();
+
+  Future<MangaDetails> _loadDetails() async {
+    final details = await widget.source.getDetails(widget.manga.id);
+    if (details.chapters.isNotEmpty) return details;
+    final chapters = await widget.source.getChapters(widget.manga.id);
+    return MangaDetails(
+      manga: details.manga,
+      alternativeTitles: details.alternativeTitles,
+      synopsis: details.synopsis,
+      tags: details.tags,
+      status: details.status,
+      author: details.author,
+      artist: details.artist,
+      chapters: chapters,
+    );
+  }
   String? _language;
   bool _saved = false;
 
