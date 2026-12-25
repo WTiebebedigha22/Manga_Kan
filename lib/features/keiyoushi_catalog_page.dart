@@ -206,7 +206,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
               }),
             ]))],
           ));
-        })),
+        }),
     Container(width: double.infinity, margin: const EdgeInsets.fromLTRB(14, 0, 14, 12), padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(color: accent.withOpacity(.10), borderRadius: BorderRadius.circular(12)),
       child: Text('Manga_kan reads repository catalogues (repo.json and index.pb). Installing or running extension APKs requires a compatible extension runtime; adding a repository alone does not enable that runtime.', style: TextStyle(color: muted, fontSize: 10, height: 1.4))),
