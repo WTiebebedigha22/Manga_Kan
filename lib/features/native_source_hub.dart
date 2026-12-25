@@ -97,8 +97,10 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
       final items = await _updatesService.fetch();
       if (!mounted) return;
       final prefs = await SharedPreferences.getInstance();
-      final latestRelease = items.where((item) => item.kind == 'Release').firstOrNull;
-      final latestNews = items.where((item) => item.kind == 'News').firstOrNull;
+      final releases = items.where((item) => item.kind == 'Release').toList();
+      final news = items.where((item) => item.kind == 'News').toList();
+      final latestRelease = releases.isEmpty ? null : releases.first;
+      final latestNews = news.isEmpty ? null : news.first;
       final oldRelease = prefs.getString('manga_kan_seen_release');
       final oldNews = prefs.getString('manga_kan_seen_news');
       if (latestRelease?.id != null && oldRelease != null && latestRelease!.id != oldRelease) {
