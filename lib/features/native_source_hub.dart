@@ -195,10 +195,10 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
         else ...[
           const SizedBox(height: 8),
           Row(children: [
-            _tabButton('For you', 0), _tabButton('Trending', 1), _tabButton('Library', 2),
+            _tabButton('For you', 0), _tabButton('Trending', 1), _tabButton('Recent', 2), _tabButton('Library', 3),
           ]),
           Expanded(child: IndexedStack(index: _tab, children: [
-            _discover(), _recent(), _saved(),
+            _discover(), _trending(), _recent(), _saved(),
           ])),
         ],
       ]),
@@ -232,9 +232,31 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
         Text(_library.isEmpty ? 'Save titles to personalise your reading list.' : 'Based on the stories you saved.',
           style: const TextStyle(color: _muted, fontSize: 11)),
         const SizedBox(height: 10),
-        _grid(_popular.where((m) => !_library.containsKey(m.id)).toList()),
+        _grid(_recommendations()),
       ]),
     );
+  }
+
+  Widget _trending() {
+    if (_loading && _popular.isEmpty) return const Center(child: CircularProgressIndicator());
+    if (_error != null && _popular.isEmpty) return _errorView(_error!, _loadPopular);
+    return RefreshIndicator(onRefresh: _loadPopular, child: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Trending manga', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+        const Text('Most followed titles from the selected source', style: TextStyle(color: _muted, fontSize: 11)),
+        const SizedBox(height: 12),
+        _grid(_popular),
+      ],
+    ));
+  }
+
+  List<DirectManga> _recommendations() {
+    final savedTags = _library.values.expand((m) => m.tags).map((t) => t.toLowerCase()).toSet();
+    final candidates = _popular.where((m) => !_library.containsKey(m.id));
+    if (savedTags.isEmpty) return candidates.toList();
+    final matched = candidates.where((m) => m.tags.any((tag) => savedTags.contains(tag.toLowerCase()))).toList();
+    return matched.isEmpty ? candidates.toList() : matched;
   }
 
   Widget _recent() {
