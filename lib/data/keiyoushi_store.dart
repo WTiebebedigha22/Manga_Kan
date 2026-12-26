@@ -191,7 +191,7 @@ class KeiyoushiStoreClient {
     return KeiyoushiStore(
       name: repoName?.trim().isNotEmpty == true ? repoName!.trim() : uri.host,
       badgeLabel: repoName?.trim().isNotEmpty == true ? repoName!.trim() : uri.host,
-      signingKey: (metaMap['signingKeyFingerprint'] ?? '').toString(),
+      signingKey: (metaMap['signingKeyFingerprint'] ?? metaMap['signingKey'] ?? metadata?['signingKey'] ?? '').toString(),
       website: (metaMap['website'] ?? (contact is Map ? contact['website'] : null) ?? '').toString(),
       indexUrl: uri.toString(),
       extensions: List.unmodifiable(extensions),
