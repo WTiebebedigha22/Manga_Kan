@@ -18,6 +18,7 @@ class SourceRegistry {
   final Map<String, SourceAdapter> _adapters = {};
   List<ExtensionDescriptor> _extensions = const [];
   final Set<String> _extensionSourceIds = {};
+  final Set<String> _portableSourceIds = {};
   static const _defaultSourceKey = 'manga_kan.default_source_id';
   String? _defaultSourceId;
   String? get defaultSourceId => _defaultSourceId;
@@ -123,6 +124,7 @@ class SourceRegistry {
   Future<void> removeInstalledSourcePack(String sourceId) async {
     await DeclarativeSourceAdapter.removeInstalled(sourceId);
     unregister(sourceId);
+    _portableSourceIds.remove(sourceId);
   }
 
   Future<AggregatedSourceResult<MangaCard>> searchAll(String query, {int page = 1}) =>
