@@ -57,6 +57,40 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
     for (final repo in List<_Repository>.from(_repositories)) { _refresh(repo); }
   }
 
+  Future<void> _installExtension(KeiyoushiExtension extension) async {
+    final store = _stores.values.cast<KeiyoushiStore?>().firstWhere(
+      (candidate) => candidate?.extensions.any((item) => item.packageName == extension.packageName) ?? false,
+      orElse: () => null,
+    );
+    if (extension.apkUrl.isEmpty) {
+      _notice('This catalogue entry does not provide an APK download URL.');
+      return;
+    }
+    final fingerprint = store?.signingKey.trim() ?? '';
+    if (fingerprint.isEmpty) {
+      _notice('This repository does not publish a signing fingerprint. Manga_kan cannot safely install this extension.');
+      return;
+    }
+    try {
+      _notice('Downloading and verifying ${extension.name}…');
+      final result = await _extensionRegistry.installExtension(
+        url: extension.apkUrl,
+        packageName: extension.packageName,
+        expectedSigningFingerprint: fingerprint,
+      );
+      final status = result['status']?.toString() ?? 'unknown';
+      if (status == 'permission_required') {
+        _notice('Allow Manga_kan to install unknown apps, then return here and tap Install again.');
+      } else if (status == 'installer_opened') {
+        _notice('Android installer opened for ${extension.name}. Complete installation, then return to refresh its status.');
+      } else {
+        _notice('Install request status: $status');
+      }
+    } catch (error) {
+      _notice('Could not install ${extension.name}: $error');
+    }
+  }
+
   Future<void> _refreshInstalledExtensions() async {
     try {
       await _extensionRegistry.refreshExtensions();
@@ -202,8 +236,33 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
               const SizedBox(height: 8),
               Builder(builder: (context) {
                 final installed = _installedFor(ext.packageName);
+                final store = _stores.values.cast<KeiyoushiStore?>().firstWhere(
+                  (candidate) => candidate?.extensions.any((item) => item.packageName == ext.packageName) ?? false,
+                  orElse: () => null,
+                );
+                final canInstall = ext.apkUrl.isNotEmpty && (store?.signingKey.trim().isNotEmpty ?? false);
+                return Wrap(spacing: 8, runSpacing: 6, children: [
+                  if (installed == null)
+                    FilledButton.icon(
+                      onPressed: canInstall ? () => _installExtension(ext) : null,
+                      icon: const Icon(Icons.download_rounded, size: 16),
+                      label: const Text('Install extension'),
+                    )
+                  else
+                    OutlinedButton.icon(
+                      onPressed: () => _refreshInstalledExtensions(),
+                      icon: const Icon(Icons.refresh_rounded, size: 16),
+                      label: const Text('Refresh installed status'),
+                    ),
+                  if (!canInstall && installed == null)
+                    Text('Install unavailable: missing APK URL or repository signing fingerprint.',
+                      style: TextStyle(color: theme.colorScheme.error, fontSize: 10)),
+                ]);
+              }),
+              Builder(builder: (context) {
+                final installed = _installedFor(ext.packageName);
                 return Align(alignment: Alignment.centerLeft, child: Text(
-                  installed?.reason ?? (installed == null ? 'Repository entry found. Source execution is not available until the compatible runtime is bundled.' : 'Installed package status: ' + installed.status),
+                  installed?.reason ?? (installed == null ? 'Repository entry found. Install this extension to make its package available on Android.' : 'Installed package status: ' + installed.status),
                   style: TextStyle(color: installed == null ? muted : theme.colorScheme.error, fontSize: 10),
                 ));
               }),
