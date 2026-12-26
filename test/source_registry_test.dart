@@ -37,6 +37,8 @@ class FakeAdapter implements SourceAdapter {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   test('aggregates results while isolating source errors', () async {
     final registry = SourceRegistry(adapters: [FakeAdapter('healthy'), FakeAdapter('offline', fail: true)], extensionPlatform: FakePlatform());
     final result = await registry.searchAll('query');
