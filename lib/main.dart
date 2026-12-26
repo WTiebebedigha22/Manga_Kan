@@ -401,8 +401,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
   };
 
   Widget _discover() {
-    final recent = [..._progressStore.loadAll()]
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final recent = _progressStore.loadRecentManga();
     final saved = _library;
     final featured = saved.isNotEmpty ? saved.first : null;
     final interests = <String>{};
@@ -1088,89 +1087,185 @@ class _MangaKanShellState extends State<MangaKanShell> {
     );
   }
 
-  Widget _settings() => ListView(
-    padding: const EdgeInsets.all(22),
-    children: [
-      const Text('Preferences', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 6),
-      const Text('Configure your Manga_kan reading experience.', style: TextStyle(color: _muted, fontSize: 12)),
-      const SizedBox(height: 25),
-      LiquidGlass(
-        padding: const EdgeInsets.all(20),
-        radius: 22,
-        blur: 20,
-        opacity: .72,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Appearance', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 5),
-          const Text('Choose the atmosphere and accent colour for your reading space.', style: TextStyle(color: _muted, fontSize: 12)),
-          const SizedBox(height: 18),
-          const Text('Theme collections', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-          const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            _themeChoice(MangaKanPalette.midnight, 'Midnight', const Color(0xFF9B75E8)),
-            _themeChoice(MangaKanPalette.lunora, 'Lunora Bloom', const Color(0xFFE78DB8)),
-            _themeChoice(MangaKanPalette.crunchyroll, 'Anime Ember', const Color(0xFFFF7A18)),
-            _themeChoice(MangaKanPalette.amoled, 'AMOLED', const Color(0xFF8B9BFF)),
+  Widget _settings() {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    Widget panel({
+      required IconData icon,
+      required String title,
+      required String subtitle,
+      required Widget child,
+    }) => LiquidGlass(
+      padding: const EdgeInsets.all(18),
+      radius: 22,
+      blur: 18,
+      opacity: .76,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withOpacity(.14),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: colorScheme.primary, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text(subtitle, style: const TextStyle(color: _muted, fontSize: 11, height: 1.35)),
+              ],
+            )),
           ]),
-          const SizedBox(height: 20),
-          const Text('Appearance mode', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-          const SizedBox(height: 9),
-          SegmentedButton<Brightness>(
-            segments: const [
-              ButtonSegment(value: Brightness.dark, icon: Icon(Icons.dark_mode_outlined), label: Text('Dark')),
-              ButtonSegment(value: Brightness.light, icon: Icon(Icons.light_mode_outlined), label: Text('Light')),
-            ],
-            selected: {themeController.brightness},
-            onSelectionChanged: (values) => themeController.setBrightness(values.first),
+          const SizedBox(height: 17),
+          child,
+        ],
+      ),
+    );
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 34),
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(20, 21, 20, 20),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF382653), Color(0xFF211A30), Color(0xFF17131F)],
+            ),
+            border: Border.all(color: _lavender.withOpacity(.16)),
           ),
-          const SizedBox(height: 20),
-          const Text('Accent colour', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-          const SizedBox(height: 11),
-          Wrap(spacing: 12, runSpacing: 10, children: List.generate(
-            MangaKanThemeController.accents.length,
-            (index) {
-              final color = MangaKanThemeController.accents[index];
-              final selected = themeController.accentValue == index;
-              return InkWell(
-                onTap: () => themeController.setAccent(index),
-                borderRadius: BorderRadius.circular(30),
-                child: Container(
-                  width: 34, height: 34,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: selected ? Theme.of(context).colorScheme.onSurface : Colors.transparent,
-                      width: 3,
+          child: Row(children: [
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: const [
+                Text('PERSONALISE YOUR SPACE', style: TextStyle(
+                  color: _lavender, fontSize: 9, letterSpacing: 1.5, fontWeight: FontWeight.w800,
+                )),
+                SizedBox(height: 9),
+                Text('Make it yours.', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+                SizedBox(height: 5),
+                Text('Tune the look, reading controls and manga alerts.', style: TextStyle(color: _muted, fontSize: 11, height: 1.4)),
+              ],
+            )),
+            const SizedBox(width: 10),
+            Container(
+              width: 54, height: 54,
+              decoration: BoxDecoration(color: Colors.white.withOpacity(.07), borderRadius: BorderRadius.circular(18)),
+              child: const Icon(Icons.tune_rounded, color: _lavender, size: 27),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 15),
+        panel(
+          icon: Icons.palette_outlined,
+          title: 'Appearance',
+          subtitle: 'Choose a theme and tune the interface colours.',
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('THEME COLLECTION', style: TextStyle(color: _muted, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              _themeChoice(MangaKanPalette.midnight, 'Midnight', const Color(0xFF9B75E8)),
+              _themeChoice(MangaKanPalette.lunora, 'Lunora Bloom', const Color(0xFFE78DB8)),
+              _themeChoice(MangaKanPalette.crunchyroll, 'Anime Ember', const Color(0xFFFF7A18)),
+              _themeChoice(MangaKanPalette.amoled, 'AMOLED', const Color(0xFF8B9BFF)),
+            ]),
+            const SizedBox(height: 18),
+            const Text('DISPLAY MODE', style: TextStyle(color: _muted, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 9),
+            SizedBox(width: double.infinity, child: SegmentedButton<Brightness>(
+              segments: const [
+                ButtonSegment(value: Brightness.dark, icon: Icon(Icons.dark_mode_outlined), label: Text('Dark')),
+                ButtonSegment(value: Brightness.light, icon: Icon(Icons.light_mode_outlined), label: Text('Light')),
+              ],
+              selected: {themeController.brightness},
+              onSelectionChanged: (values) => themeController.setBrightness(values.first),
+            )),
+            const SizedBox(height: 18),
+            const Text('ACCENT COLOUR', style: TextStyle(color: _muted, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 11),
+            Wrap(spacing: 13, runSpacing: 11, children: List.generate(
+              MangaKanThemeController.accents.length,
+              (index) {
+                final color = MangaKanThemeController.accents[index];
+                final selected = themeController.accentValue == index;
+                return Tooltip(
+                  message: 'Accent ${index + 1}',
+                  child: InkWell(
+                    onTap: () => themeController.setAccent(index),
+                    borderRadius: BorderRadius.circular(24),
+                    child: Container(
+                      width: 34, height: 34,
+                      decoration: BoxDecoration(
+                        color: color, shape: BoxShape.circle,
+                        border: Border.all(
+                          color: selected ? colorScheme.onSurface : Colors.transparent,
+                          width: 3,
+                        ),
+                      ),
+                      child: selected ? const Icon(Icons.check_rounded, size: 17, color: Colors.white) : null,
                     ),
                   ),
-                  child: selected ? const Icon(Icons.check, size: 17, color: Colors.white) : null,
-                ),
-              );
-            },
-          )),
-          const SizedBox(height: 12),
-          Text('Your theme and colour choices are saved on this device.', style: TextStyle(color: _muted, fontSize: 11)),
-        ]),
-      ),
-      const SizedBox(height: 16),
-      LiquidGlass(
-        padding: const EdgeInsets.all(18),
-        radius: 20,
-        blur: 18,
-        opacity: .72,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('External notifications', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 5),
-          const Text('Get Manga_kan release and development news in your phone notification tray, even when the app is closed.', style: TextStyle(color: _muted, fontSize: 12, height: 1.45)),
-          const SizedBox(height: 8),
-          StatefulBuilder(builder: (context, setNotificationState) {
+                );
+              },
+            )),
+          ]),
+        ),
+        const SizedBox(height: 14),
+        panel(
+          icon: Icons.menu_book_outlined,
+          title: 'Reading experience',
+          subtitle: 'Set up the reader to match how you enjoy manga.',
+          child: StatefulBuilder(builder: (context, setReaderState) {
+            final flip = _progressStore.pageFlipEnabled ?? true;
+            final spread = _progressStore.twoPageSpreadEnabled ?? false;
+            final rtl = _progressStore.rightToLeftEnabled ?? true;
+            return Column(children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Page-flip animation', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                subtitle: const Text('Use a page-turn effect while reading.', style: TextStyle(color: _muted, fontSize: 10)),
+                value: flip,
+                onChanged: (value) async { await _progressStore.setPageFlipEnabled(value); setReaderState(() {}); },
+              ),
+              const Divider(height: 1, color: Color(0x22FFFFFF)),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Two-page spread', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                subtitle: const Text('Show facing pages when the layout supports it.', style: TextStyle(color: _muted, fontSize: 10)),
+                value: spread,
+                onChanged: (value) async { await _progressStore.setTwoPageSpreadEnabled(value); setReaderState(() {}); },
+              ),
+              const Divider(height: 1, color: Color(0x22FFFFFF)),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Right-to-left reading', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                subtitle: const Text('Use the traditional manga reading direction.', style: TextStyle(color: _muted, fontSize: 10)),
+                value: rtl,
+                onChanged: (value) async { await _progressStore.setRightToLeftEnabled(value); setReaderState(() {}); },
+              ),
+            ]);
+          }),
+        ),
+        const SizedBox(height: 14),
+        panel(
+          icon: Icons.notifications_active_outlined,
+          title: 'Manga notifications',
+          subtitle: 'Get chapter alerts for followed titles, not development or GitHub updates.',
+          child: StatefulBuilder(builder: (context, setNotificationState) {
             final enabled = widget.preferences.getBool('manga_kan_external_notifications_enabled_v1') ?? false;
             return SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Background update alerts', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-              subtitle: Text(enabled ? 'Checks for updates about every 6 hours.' : 'Currently off.', style: const TextStyle(color: _muted, fontSize: 11)),
+              title: const Text('Background chapter alerts', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+              subtitle: Text(enabled ? 'Chapter checks are enabled for supported followed titles.' : 'Currently off.', style: const TextStyle(color: _muted, fontSize: 10)),
               value: enabled,
               onChanged: (value) async {
                 if (value) {
@@ -1188,24 +1283,21 @@ class _MangaKanShellState extends State<MangaKanShell> {
               },
             );
           }),
-        ]),
-      ),
-      const SizedBox(height: 16),
-      Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(18)),
-        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('About Manga_kan', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-          SizedBox(height: 8),
-          Text('漫画館  ·  A home for every story.', style: TextStyle(color: _lavender)),
-          SizedBox(height: 5),
-          Text('Version 0.1.0 · Early development', style: TextStyle(color: _muted, fontSize: 11)),
-          SizedBox(height: 10),
-          Text('The product logo will be added when the final artwork is supplied.', style: TextStyle(color: _muted, fontSize: 11)),
-        ]),
-      ),
-    ],
-  );
+        ),
+        const SizedBox(height: 14),
+        panel(
+          icon: Icons.info_outline_rounded,
+          title: 'About Manga_kan',
+          subtitle: '漫画館 · A home for every story.',
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: const [
+            Text('Version 0.1.0 · Early development', style: TextStyle(color: _muted, fontSize: 11)),
+            SizedBox(height: 7),
+            Text('Your theme and reading preferences are saved on this device.', style: TextStyle(color: _muted, fontSize: 11)),
+          ]),
+        ),
+      ],
+    );
+  }
 
   Widget _emptyState(IconData icon, String title, String message) => Center(
     child: Padding(
