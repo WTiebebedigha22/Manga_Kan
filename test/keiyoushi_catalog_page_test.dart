@@ -1,24 +1,68 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:manga_kan/data/keiyoushi_store.dart';
 import 'package:manga_kan/features/keiyoushi_catalog_page.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
   testWidgets('seeds Keiyoushi as the default repository on first launch', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: KeiyoushiCatalogPage())));
+    var requestedUrl = '';
+    final client = KeiyoushiStoreClient(client: MockClient((request) async {
+      requestedUrl = request.url.toString();
+      return http.Response(jsonEncode({
+        'name': 'Keiyoushi',
+        'extensionList': {
+          'extensions': [{
+            'name': 'MANGA Plus by SHUEISHA',
+            'packageName': 'eu.kanade.tachiyomi.extension.all.mangaplus',
+            'resources': {
+              'apkUrl': 'https://example.org/mangaplus.apk',
+              'iconUrl': 'https://example.org/mangaplus.png',
+            },
+            'extensionLib': '1.6',
+            'versionCode': '106070',
+            'versionName': '1.6.70',
+            'sources': [{
+              'id': '1998944621602463790',
+              'name': 'MANGA Plus by SHUEISHA',
+              'language': 'en',
+              'homeUrl': 'https://mangaplus.shueisha.co.jp',
+            }],
+          }],
+        },
+      }), 200);
+    }));
+    addTearDown(client.close);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: KeiyoushiCatalogPage(client: client)),
+    ));
     await tester.pumpAndSettle();
+
     expect(find.text('ADD REPOSITORY'), findsOneWidget);
     expect(find.text('YOUR REPOSITORIES'), findsOneWidget);
     expect(find.text('Keiyoushi'), findsOneWidget);
     expect(find.text('1 added'), findsOneWidget);
-    expect(find.textContaining('raw.githubusercontent.com/keiyoushi/extensions/repo/index.json'), findsOneWidget);
+    expect(requestedUrl,
+      'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json');
+    expect(find.text('MANGA Plus by SHUEISHA'), findsOneWidget);
   });
 
   testWidgets('rejects an insecure repository URL', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: KeiyoushiCatalogPage())));
+    final client = KeiyoushiStoreClient(client: MockClient((_) async =>
+      http.Response('{"extensions":[]}', 200)));
+    addTearDown(client.close);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: KeiyoushiCatalogPage(client: client)),
+    ));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Repository URL'), 'http://example.org/repo.json');
     await tester.tap(find.text('Add repository'));
