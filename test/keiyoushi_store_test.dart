@@ -120,6 +120,48 @@ void main() {
     expect(extension.contentWarning, KeiyoushiContentWarning.safe);
   });
 
+  test('loads the published Keiyoushi index.json extensionList schema', () async {
+    final client = KeiyoushiStoreClient(client: MockClient((_) async =>
+      http.Response(jsonEncode({
+        'name': 'Keiyoushi',
+        'badgeLabel': 'KEI',
+        'signingKey': 'trusted-key',
+        'contact': {'website': 'https://keiyoushi.github.io'},
+        'extensionList': {
+          'extensions': [{
+            'name': 'MANGA Plus by SHUEISHA',
+            'packageName': 'eu.kanade.tachiyomi.extension.all.mangaplus',
+            'resources': {
+              'apkUrl': 'https://example.org/mangaplus.apk',
+              'iconUrl': 'https://example.org/mangaplus.png',
+            },
+            'extensionLib': '1.6',
+            'versionCode': '106070',
+            'versionName': '1.6.70',
+            'contentWarning': 'CONTENT_WARNING_SAFE',
+            'sources': [{
+              'id': '1998944621602463790',
+              'name': 'MANGA Plus by SHUEISHA',
+              'language': 'en',
+              'homeUrl': 'https://mangaplus.shueisha.co.jp',
+            }],
+          }],
+        },
+      }), 200)));
+    addTearDown(client.close);
+    final store = await client.fetchRepository(
+      'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json',
+    );
+    expect(store.name, 'Keiyoushi');
+    expect(store.extensions, hasLength(1));
+    expect(store.extensions.single.name, 'MANGA Plus by SHUEISHA');
+    expect(store.extensions.single.packageName,
+      'eu.kanade.tachiyomi.extension.all.mangaplus');
+    expect(store.extensions.single.apkUrl, 'https://example.org/mangaplus.apk');
+    expect(store.extensions.single.sources.single.name, 'MANGA Plus by SHUEISHA');
+    expect(store.extensions.single.sources.single.id, 1998944621602463790);
+  });
+
   test('loads a wrapped JSON extension catalogue and NSFW flag', () async {
     final client = KeiyoushiStoreClient(client: MockClient((_) async =>
       http.Response(jsonEncode({
