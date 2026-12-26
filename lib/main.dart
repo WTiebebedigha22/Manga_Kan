@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'data/suwayomi_api.dart';
 import 'data/manga_library_store.dart';
 import 'data/reading_progress_store.dart';
 import 'data/chapter_download_store.dart';
 import 'data/manga_kan_notifications.dart';
 import 'theme/app_theme.dart';
-import 'features/reader_page.dart';
 import 'features/native_source_hub.dart';
+import 'features/source_manga_details_page.dart';
+import 'features/source_reader_page.dart';
+import 'features/offline_reader_page.dart';
+import 'sources/source_registry.dart';
+import 'sources/mangadex_source_adapter.dart';
+import 'sources/models/source_models.dart' as source_models;
 import 'widgets/liquid_glass.dart';
 
 const _surface = Color(0xFF191522);
@@ -189,11 +193,11 @@ class MangaKanShell extends StatefulWidget {
 class _MangaKanShellState extends State<MangaKanShell> {
   MangaKanThemeController get themeController => widget.themeController;
   _Destination _destination = _Destination.discover;
-  late final TextEditingController _serverController;
-  late final SuwayomiApi _api;
   late final MangaLibraryStore _libraryStore;
   late final ReadingProgressStore _progressStore;
   late final ChapterDownloadStore _downloadStore;
+  late final SourceRegistry _sourceRegistry;
+  late final MangaDexSourceAdapter _mangaDexAdapter;
   List<DownloadedChapter> _downloads = [];
   final Map<String, String> _downloadActivity = {};
   List<SavedManga> _library = [];
@@ -201,7 +205,9 @@ class _MangaKanShellState extends State<MangaKanShell> {
   @override
   void initState() {
     super.initState();
-    _api = SuwayomiApi();
+    _mangaDexAdapter = MangaDexSourceAdapter();
+    _sourceRegistry = SourceRegistry(adapters: [_mangaDexAdapter]);
+    _sourceRegistry.refreshExtensions().catchError((_) {});
     _libraryStore = MangaLibraryStore(widget.preferences);
     _progressStore = ReadingProgressStore(widget.preferences);
     _downloadStore = ChapterDownloadStore(widget.preferences);
@@ -210,15 +216,11 @@ class _MangaKanShellState extends State<MangaKanShell> {
       if (mounted) setState(() => _downloads = items);
     });
     _library = _libraryStore.load();
-    _serverController = TextEditingController(
-      text: widget.preferences.getString('server_url') ?? '',
-    );
   }
 
   @override
   void dispose() {
-    _serverController.dispose();
-    _api.close();
+    _mangaDexAdapter.close();
     _downloadStore.close();
     super.dispose();
   }
@@ -569,7 +571,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
                     style: FilledButton.styleFrom(backgroundColor: themeController.accent, foregroundColor: Theme.of(context).colorScheme.onPrimary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                     onPressed: featured == null
                         ? () => setState(() => _destination = _Destination.sources)
-                        : () { _serverController.text = featured.serverUrl; _openMangaDetails(featured.toSourceManga()); },
+                        : () => _openSavedManga(featured),
                     icon: const Icon(Icons.play_arrow_rounded, size: 18),
                     label: Text(featured == null ? 'EXPLORE SOURCES' : 'VIEW SERIES', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 10)),
                   ),
@@ -694,9 +696,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
 
   Widget _savedCover(SavedManga item, {BoxFit fit = BoxFit.cover, double width = 118, double height = 156}) {
     final raw = item.thumbnailUrl;
-    final url = raw == null ? null : raw.startsWith('http')
-        ? raw
-        : '${item.serverUrl}${raw.startsWith('/') ? '' : '/'}$raw';
+    final url = raw == null || !raw.startsWith('http') ? null : raw;
     if (url == null || url.isEmpty) {
       return Container(
         width: width, height: height,
@@ -718,10 +718,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
         width: 126,
         child: InkWell(
           borderRadius: BorderRadius.circular(13),
-          onTap: () {
-            _serverController.text = item.serverUrl;
-            _openMangaDetails(item.toSourceManga());
-          },
+          onTap: () => _openSavedManga(item),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             ClipRRect(borderRadius: BorderRadius.circular(11), child: Stack(children: [
               _savedCover(item, width: 126, height: 160),
@@ -849,211 +846,107 @@ class _MangaKanShellState extends State<MangaKanShell> {
   );
 
   Future<void> _resumeReading(ReadingProgress item) async {
-    if (item.serverUrl.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This reading entry has no source server saved yet.')),
+    if (item.sourceId != null && item.mangaId != null && item.sourceChapterId != null) {
+      final source = _sourceRegistry[item.sourceId!];
+      if (source == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This source is not currently installed and enabled.')));
+        return;
+      }
+      final chapter = source_models.ChapterInfo(
+        sourceId: item.sourceId!, mangaId: item.mangaId!,
+        id: item.sourceChapterId!, name: item.chapterName, pageCount: item.pageCount,
       );
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourceReaderPage(
+        source: source, chapter: chapter, mangaId: item.mangaId!,
+        mangaTitle: item.mangaTitle, progressStore: _progressStore, downloadStore: _downloadStore,
+      )));
       return;
     }
-    _serverController.text = item.serverUrl;
-    final chapter = MangaChapter(
-      id: item.chapterId,
-      name: item.chapterName,
-      chapterNumber: 0,
-      pageCount: item.pageCount,
-    );
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => MangaReaderPage(
-        api: _api,
-        serverUrl: item.serverUrl,
-        chapter: chapter,
-        progressStore: _progressStore,
-        mangaTitle: item.mangaTitle,
-      ),
+    final downloaded = _downloadStore.get(item.serverUrl, item.chapterId);
+    if (downloaded != null && downloaded.isComplete) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OfflineReaderPage(
+        title: item.mangaTitle, chapterName: item.chapterName, pages: downloaded.pages,
+      )));
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('This legacy reading entry needs its original server. Reopen it from a supported source to continue.'),
     ));
   }
 
-
-  String _absoluteImageUrl(String path) {
-    final base = _serverController.text.trim().replaceAll(RegExp(r'/+$'), '');
-    return path.startsWith('http') ? path : '$base${path.startsWith('/') ? '' : '/'}$path';
-  }
-
-  Future<void> _openMangaDetails(SourceManga manga) async {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _surface,
-      builder: (context) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.of(context).size.height * .88,
-          child: FutureBuilder<MangaDetails>(
-            future: _api.fetchMangaDetails(_serverController.text.trim(), manga.id),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (snapshot.hasError) {
-                return Center(child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text('Could not load manga details: ${snapshot.error}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent)),
-                ));
-              }
-              final details = snapshot.data!;
-              final item = details.manga;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 12, 8),
-                    child: Row(children: [
-                      Expanded(child: Text(item.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
-                      IconButton(
-                        tooltip: _isSaved(item) ? 'Remove from library' : 'Add to library',
-                        onPressed: () async {
-                          if (_isSaved(item)) {
-                            final saved = _library.firstWhere((entry) => entry.id == item.id && entry.serverUrl == _serverController.text.trim());
-                            await _removeFromLibrary(saved);
-                          } else {
-                            await _saveToLibrary(item);
-                          }
-                        },
-                        icon: Icon(_isSaved(item) ? Icons.bookmark : Icons.bookmark_add_outlined, color: _lavender),
-                      ),
-                      IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
-                    ]),
-                  ),
-                  Expanded(child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                    children: [
-                      if (item.thumbnailUrl != null)
-                        Center(child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(
-                          _absoluteImageUrl(item.thumbnailUrl!), height: 190, fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const SizedBox(height: 60, child: Icon(Icons.menu_book, color: _lavender)),
-                        ))),
-                      const SizedBox(height: 12),
-                      Text([if (item.author?.isNotEmpty == true) item.author!, if (item.artist?.isNotEmpty == true) item.artist!].join(' · ').isEmpty ? 'Author not listed' : [if (item.author?.isNotEmpty == true) item.author!, if (item.artist?.isNotEmpty == true) item.artist!].join(' · '), style: const TextStyle(color: _lavender, fontSize: 12)),
-                      const SizedBox(height: 8),
-                      if (item.status != null) Text('Status: ${item.status}', style: const TextStyle(color: _muted, fontSize: 11)),
-                      if (item.genres.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Text(item.genres.join(' · '), style: const TextStyle(color: _muted, fontSize: 11))),
-                      if (item.description?.isNotEmpty == true) Padding(padding: const EdgeInsets.only(top: 14), child: Text(item.description!, style: const TextStyle(fontSize: 13, height: 1.5))),
-                      const SizedBox(height: 22),
-                      Text('Chapters · ${details.chapters.length}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 8),
-                      if (details.chapters.isEmpty) const Text('No chapters returned by this source.', style: TextStyle(color: _muted, fontSize: 12)),
-                      ...details.chapters.map((chapter) => ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(chapter.isRead ? Icons.check_circle : Icons.menu_book_outlined, color: chapter.isRead ? const Color(0xFF63D6A1) : _lavender, size: 19),
-                        title: Text(chapter.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                        subtitle: Text('${chapter.pageCount} pages${chapter.scanlator?.isNotEmpty == true ? ' · ${chapter.scanlator}' : ''}', style: const TextStyle(color: _muted, fontSize: 10)),
-                        trailing: IconButton(
-                          tooltip: _downloadStore.get(_serverController.text.trim(), chapter.id)?.isComplete == true ? 'Downloaded' : 'Download chapter',
-                          onPressed: (_downloadStore.get(_serverController.text.trim(), chapter.id)?.isComplete == true || _downloadActivity.containsKey('${_serverController.text.trim()}|${chapter.id}')) ? null : () => _downloadChapter(item.title, chapter),
-                          icon: Icon(
-                            _downloadStore.get(_serverController.text.trim(), chapter.id)?.isComplete == true
-                                ? Icons.download_done
-                                : Icons.download_for_offline_outlined,
-                            color: _downloadStore.get(_serverController.text.trim(), chapter.id)?.isComplete == true
-                                ? const Color(0xFF63D6A1) : _lavender,
-                            size: 19,
-                          ),
-                        ),
-                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                          builder: (_) => MangaReaderPage(
-                            api: _api,
-                            serverUrl: _serverController.text.trim(),
-                            chapter: chapter,
-                            progressStore: _progressStore,
-                            mangaTitle: item.title,
-                          ),
-                        )),
-                      )),
-                    ],
-                  )),
-                ],
-              );
-            },
-          ),
-        ),
+  void _openSavedManga(SavedManga item) {
+    final sourceId = item.sourceId;
+    final mangaId = item.sourceMangaId;
+    if (sourceId == null || mangaId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('This is a legacy Suwayomi library entry. Re-add it from a supported direct source to continue.'),
+      ));
+      return;
+    }
+    final source = _sourceRegistry[sourceId];
+    if (source == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('This source is not currently installed and enabled.'),
+      ));
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourceMangaDetailsPage(
+      source: source,
+      manga: source_models.MangaCard(
+        sourceId: sourceId, id: mangaId, title: item.title,
+        coverUrl: Uri.tryParse(item.thumbnailUrl ?? ''),
+        author: item.author, description: item.description,
+        status: item.status, tags: item.genres,
       ),
-    );
+      saved: true,
+      onSave: () => _removeFromLibrary(item),
+    )));
   }
 
   Widget _sourcesView() => const NativeSourceHubPage();
 
-  String _downloadKey(String server, int chapterId) => '${server.trim().replaceAll(RegExp(r'/+$'), '')}|$chapterId';
+  String _downloadKey(String server, int chapterId) =>
+      server.trim().replaceAll(RegExp(r'/+$'), '') + '|' + chapterId.toString();
 
-  Future<void> _downloadChapter(String mangaTitle, MangaChapter chapter) async {
-    final server = _serverController.text.trim();
-    if (server.isEmpty) return;
-    final key = _downloadKey(server, chapter.id);
-    setState(() => _downloadActivity[key] = 'Preparing chapter…');
-    try {
-      final pages = await _api.fetchChapterPages(server, chapter.id);
-      final result = await _downloadStore.downloadChapter(
-        serverUrl: server,
-        chapterId: chapter.id,
-        chapterName: chapter.name,
-        mangaTitle: mangaTitle,
-        pageUrls: pages,
-        onProgress: (completed, total) {
-          if (mounted) setState(() => _downloadActivity[key] = 'Downloading $completed / $total');
-        },
-      );
-      if (!mounted) return;
-      setState(() {
-        _downloads = _downloadStore.loadAll();
-        _downloadActivity.remove(key);
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${result.mangaTitle} · ${result.chapterName} saved for offline reading.')),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _downloads = _downloadStore.loadAll();
-        _downloadActivity.remove(key);
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Download failed: $error')),
-      );
-    }
-  }
+  String _downloadRecordKey(DownloadedChapter item) => item.sourceId == null
+      ? _downloadKey(item.serverUrl, item.chapterId)
+      : item.sourceId! + '|' + (item.mangaId ?? '') + '|' + (item.sourceChapterId ?? '');
 
   Future<void> _retryDownload(DownloadedChapter item) async {
-    final key = _downloadKey(item.serverUrl, item.chapterId);
+    final sourceId = item.sourceId;
+    final mangaId = item.mangaId;
+    final chapterId = item.sourceChapterId;
+    if (sourceId == null || mangaId == null || chapterId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Legacy server downloads cannot be retried. Existing downloaded pages remain available offline.'),
+      ));
+      return;
+    }
+    final source = _sourceRegistry[sourceId];
+    if (source == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The source is not installed or enabled.')));
+      return;
+    }
+    final key = _downloadRecordKey(item);
     if (_downloadActivity.containsKey(key)) return;
     setState(() => _downloadActivity[key] = 'Preparing retry…');
     try {
-      final pages = await _api.fetchChapterPages(item.serverUrl, item.chapterId);
-      final result = await _downloadStore.downloadChapter(
-        serverUrl: item.serverUrl,
-        chapterId: item.chapterId,
-        chapterName: item.chapterName,
-        mangaTitle: item.mangaTitle,
-        pageUrls: pages,
+      final pages = await source.getPages(chapterId);
+      final result = await _downloadStore.downloadSourceChapter(
+        sourceId: sourceId, mangaId: mangaId, chapterId: chapterId,
+        chapterName: item.chapterName, mangaTitle: item.mangaTitle,
+        pageImages: pages,
         onProgress: (completed, total) {
-          if (mounted) setState(() => _downloadActivity[key] = 'Downloading $completed / $total');
+          if (mounted) setState(() => _downloadActivity[key] = 'Downloading ' + completed.toString() + ' / ' + total.toString());
         },
       );
       if (!mounted) return;
-      setState(() {
-        _downloads = _downloadStore.loadAll();
-        _downloadActivity.remove(key);
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${result.mangaTitle} · ${result.chapterName} downloaded.')),
-      );
+      setState(() { _downloads = _downloadStore.loadAll(); _downloadActivity.remove(key); });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.mangaTitle + ' · ' + result.chapterName + ' downloaded.')));
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _downloads = _downloadStore.loadAll();
-        _downloadActivity.remove(key);
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Retry failed: $error')),
-      );
+      setState(() { _downloads = _downloadStore.loadAll(); _downloadActivity.remove(key); });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Retry failed: ' + error.toString())));
     }
   }
 
@@ -1062,7 +955,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Remove downloaded chapter?'),
-        content: Text('This removes the local pages for "${item.mangaTitle} · ${item.chapterName}".'),
+        content: Text('This removes the local pages for "' + item.mangaTitle + ' · ' + item.chapterName + '".'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
@@ -1086,7 +979,8 @@ class _MangaKanShellState extends State<MangaKanShell> {
       itemBuilder: (context, index) {
         final item = _downloads[index];
         final complete = item.isComplete;
-        final activity = _downloadActivity[_downloadKey(item.serverUrl, item.chapterId)];
+        final key = _downloadRecordKey(item);
+        final activity = _downloadActivity[key];
         return Material(
           color: _surface,
           borderRadius: BorderRadius.circular(14),
@@ -1096,53 +990,41 @@ class _MangaKanShellState extends State<MangaKanShell> {
               color: complete ? const Color(0xFF63D6A1) : Colors.orangeAccent,
             ),
             title: Text(item.mangaTitle, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('${item.chapterName} · ${complete ? '${item.pages.length} pages · Available offline' : activity ?? item.status}', style: const TextStyle(color: _muted, fontSize: 11)),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (!complete && item.status != 'downloading')
-                  IconButton(
-                    tooltip: 'Retry download',
-                    onPressed: _downloadActivity.containsKey(_downloadKey(item.serverUrl, item.chapterId))
-                        ? null
-                        : () => _retryDownload(item),
-                    icon: const Icon(Icons.refresh_rounded, color: _lavender),
-                  ),
-                IconButton(
-                  tooltip: 'Remove download',
-                  onPressed: () => _removeDownload(item),
-                  icon: const Icon(Icons.delete_outline, color: _muted),
-                ),
-              ],
+            subtitle: Text(
+              item.chapterName + ' · ' + (complete ? item.pages.length.toString() + ' pages · Available offline' : activity ?? item.status),
+              style: const TextStyle(color: _muted, fontSize: 11),
             ),
-            onTap: complete
-                ? () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => MangaReaderPage(
-                      api: _api,
-                      serverUrl: item.serverUrl,
-                      chapter: MangaChapter(
-                        id: item.chapterId,
-                        name: item.chapterName,
-                        chapterNumber: 0,
-                        pageCount: item.pages.length,
-                      ),
-                      progressStore: _progressStore,
-                      mangaTitle: item.mangaTitle,
-                      offlinePages: item.pages,
-                    ),
-                  ))
-                : null,
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (!complete && item.status != 'downloading')
+                IconButton(
+                  tooltip: 'Retry download',
+                  onPressed: _downloadActivity.containsKey(key) ? null : () => _retryDownload(item),
+                  icon: const Icon(Icons.refresh_rounded, color: _lavender),
+                ),
+              IconButton(tooltip: 'Remove download', onPressed: () => _removeDownload(item), icon: const Icon(Icons.delete_outline, color: _muted)),
+            ]),
+            onTap: complete ? () {
+              final sourceId = item.sourceId;
+              final mangaId = item.mangaId;
+              final chapterId = item.sourceChapterId;
+              final source = sourceId == null ? null : _sourceRegistry[sourceId];
+              if (sourceId != null && source != null && mangaId != null && chapterId != null) {
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourceReaderPage(
+                  source: source,
+                  chapter: source_models.ChapterInfo(sourceId: sourceId, mangaId: mangaId, id: chapterId, name: item.chapterName, pageCount: item.pages.length),
+                  mangaId: mangaId, mangaTitle: item.mangaTitle,
+                  progressStore: _progressStore, downloadStore: _downloadStore,
+                )));
+              } else {
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OfflineReaderPage(
+                  title: item.mangaTitle, chapterName: item.chapterName, pages: item.pages,
+                )));
+              }
+            } : null,
           ),
         );
       },
     );
-  }
-
-  Future<void> _saveToLibrary(SourceManga manga) async {
-    final saved = SavedManga.fromManga(manga, _serverController.text.trim());
-    final updated = await _libraryStore.save(saved);
-    if (!mounted) return;
-    setState(() => _library = updated);
   }
 
   Future<void> _removeFromLibrary(SavedManga manga) async {
@@ -1150,10 +1032,6 @@ class _MangaKanShellState extends State<MangaKanShell> {
     if (!mounted) return;
     setState(() => _library = updated);
   }
-
-  bool _isSaved(SourceManga manga) => _library.any(
-    (item) => item.id == manga.id && item.serverUrl == _serverController.text.trim(),
-  );
 
   Widget _libraryView() {
     if (_library.isEmpty) {
@@ -1174,14 +1052,12 @@ class _MangaKanShellState extends State<MangaKanShell> {
           borderRadius: BorderRadius.circular(14),
           child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-            leading: item.thumbnailUrl == null
+            leading: item.thumbnailUrl == null || !item.thumbnailUrl!.startsWith('http')
               ? const CircleAvatar(backgroundColor: _surfaceAlt, child: Icon(Icons.menu_book_outlined, color: _lavender))
               : ClipRRect(
                   borderRadius: BorderRadius.circular(7),
                   child: Image.network(
-                    item.thumbnailUrl!.startsWith('http')
-                      ? item.thumbnailUrl!
-                      : '${item.serverUrl}${item.thumbnailUrl!.startsWith('/') ? '' : '/'}${item.thumbnailUrl}',
+                    item.thumbnailUrl!,
                     width: 44,
                     height: 58,
                     fit: BoxFit.cover,
@@ -1195,10 +1071,7 @@ class _MangaKanShellState extends State<MangaKanShell> {
               onPressed: () => _removeFromLibrary(item),
               icon: const Icon(Icons.bookmark_remove_outlined, color: _lavender),
             ),
-            onTap: () {
-              _serverController.text = item.serverUrl;
-              _openMangaDetails(item.toSourceManga());
-            },
+            onTap: () => _openSavedManga(item),
           ),
         );
       },

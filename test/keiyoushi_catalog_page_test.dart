@@ -5,13 +5,15 @@ import 'package:manga_kan/features/keiyoushi_catalog_page.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  testWidgets('starts with an empty user-managed repository list', (tester) async {
+  testWidgets('seeds Keiyoushi as the default repository on first launch', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: KeiyoushiCatalogPage())));
     await tester.pumpAndSettle();
     expect(find.text('ADD REPOSITORY'), findsOneWidget);
-    expect(find.text('No repositories added yet. Add a repo.json or index.pb URL above.'), findsOneWidget);
-    expect(find.text('MHExtensions · MHRepo'), findsNothing);
+    expect(find.text('YOUR REPOSITORIES'), findsOneWidget);
+    expect(find.text('Keiyoushi'), findsOneWidget);
+    expect(find.text('1 added'), findsOneWidget);
+    expect(find.textContaining('raw.githubusercontent.com/keiyoushi/extensions/repo/index.json'), findsOneWidget);
   });
 
   testWidgets('rejects an insecure repository URL', (tester) async {

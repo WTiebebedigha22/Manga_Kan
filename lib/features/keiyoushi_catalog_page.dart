@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/keiyoushi_store.dart';
+import '../sources/models/source_models.dart';
+import '../sources/source_registry.dart';
 
 const _repoKey = 'manga_kan.extension_repositories';
 
@@ -23,11 +25,13 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
   final List<_Repository> _repositories = [];
   final Map<String, KeiyoushiStore> _stores = {};
   final Map<String, String> _errors = {};
+  final SourceRegistry _extensionRegistry = SourceRegistry();
+  List<ExtensionDescriptor> _installedExtensions = const [];
   bool _loading = true, _showNsfw = false;
   String _query = '';
 
   @override
-  void initState() { super.initState(); _restore(); }
+  void initState() { super.initState(); _restore(); _refreshInstalledExtensions(); }
   @override
   void dispose() {
     _urlController.dispose(); _nameController.dispose(); _searchController.dispose();
@@ -38,15 +42,35 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
   Future<void> _restore() async {
     final prefs = await SharedPreferences.getInstance();
     final values = prefs.getStringList(_repoKey) ?? const [];
+    final initialValues = values.isEmpty
+        ? const ['Keiyoushi|https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json']
+        : values;
     if (!mounted) return;
     setState(() {
-      _repositories.addAll(values.map((value) {
+      _repositories.addAll(initialValues.map((value) {
         final parts = value.split('|');
         return _Repository(parts.length > 1 ? parts.first : '', parts.length > 1 ? parts.sublist(1).join('|') : parts.first);
       }).where((repo) => repo.url.isNotEmpty));
       _loading = false;
     });
+    if (values.isEmpty) await _persist();
     for (final repo in List<_Repository>.from(_repositories)) { _refresh(repo); }
+  }
+
+  Future<void> _refreshInstalledExtensions() async {
+    try {
+      await _extensionRegistry.refreshExtensions();
+      if (mounted) setState(() => _installedExtensions = _extensionRegistry.extensions);
+    } catch (_) {
+      if (mounted) setState(() => _installedExtensions = const []);
+    }
+  }
+
+  ExtensionDescriptor? _installedFor(String packageName) {
+    for (final item in _installedExtensions) {
+      if (item.packageName == packageName) return item;
+    }
+    return null;
   }
 
   Future<void> _persist() async {
@@ -104,7 +128,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
     final accent = theme.colorScheme.primary;
     final panel = theme.colorScheme.surface;
     final muted = theme.colorScheme.onSurfaceVariant;
-    return Column(children: [
+    return ListView(padding: EdgeInsets.zero, children: [
     Padding(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
       child: Row(children: [
@@ -113,7 +137,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
           SizedBox(height: 4),
           Text('Add the repositories you want to use.', style: TextStyle(color: muted, fontSize: 12)),
         ])),
-        IconButton(tooltip: 'Refresh all', onPressed: _repositories.isEmpty ? null : () { for (final r in _repositories) { _refresh(r); } }, icon: const Icon(Icons.refresh_rounded)),
+        IconButton(tooltip: 'Refresh all', onPressed: _repositories.isEmpty ? _refreshInstalledExtensions : () { for (final r in _repositories) { _refresh(r); } _refreshInstalledExtensions(); }, icon: const Icon(Icons.refresh_rounded)),
       ]),
     ),
     Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Container(
@@ -159,21 +183,33 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
       Expanded(child: Text('${_extensions.length} extensions across ${_stores.length} repositories', style: TextStyle(color: muted, fontSize: 10))),
       FilterChip(label: const Text('Show NSFW'), selected: _showNsfw, onSelected: (v) => setState(() => _showNsfw = v), visualDensity: VisualDensity.compact),
     ])),
-    Expanded(child: _extensions.isEmpty
-      ? Center(child: Text(_repositories.isEmpty ? 'Add a repository to browse extensions.' : 'No extensions loaded yet.', style: TextStyle(color: muted, fontSize: 12)))
-      : ListView.builder(padding: const EdgeInsets.fromLTRB(14, 4, 14, 24), itemCount: _extensions.length, itemBuilder: (context, i) {
+    _extensions.isEmpty
+      ? Padding(padding: const EdgeInsets.symmetric(vertical: 36), child: Center(child: Text(_repositories.isEmpty ? 'Add a repository to browse extensions.' : 'No extensions loaded yet.', style: TextStyle(color: muted, fontSize: 12))))
+      : ListView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(14, 4, 14, 24), itemCount: _extensions.length, itemBuilder: (context, i) {
           final ext = _extensions[i];
           return Card(color: panel, child: ExpansionTile(
             leading: CircleAvatar(backgroundColor: accent.withOpacity(.16), child: Text(ext.name.isEmpty ? '?' : ext.name[0].toUpperCase(), style: TextStyle(color: accent))),
             title: Text(ext.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-            subtitle: Text('${ext.sources.length} sources · ${ext.versionName} · ${ext.packageName}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 10)),
+            subtitle: Builder(builder: (context) {
+              final installed = _installedFor(ext.packageName);
+              final state = installed == null ? 'Catalogue entry · not installed' : 'Installed · ' + installed.status;
+              return Text(ext.sources.length.toString() + ' sources · ' + ext.versionName + ' · ' + state + ' · ' + ext.packageName, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: installed == null ? muted : theme.colorScheme.tertiary, fontSize: 10));
+            }),
             children: [Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Version ${ext.versionCode} · API ${ext.extensionLib}', style: TextStyle(color: accent, fontSize: 10)),
               const SizedBox(height: 8),
-              ...ext.sources.map((s) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.menu_book_outlined, size: 16), title: Text(s.name, style: const TextStyle(fontSize: 11)), subtitle: Text('${s.language} · ${s.homeUrl}', style: TextStyle(fontSize: 9, color: muted)))),
+              ...ext.sources.map((s) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.menu_book_outlined, size: 16), title: Text(s.name, style: const TextStyle(fontSize: 11)), subtitle: Text(s.language + ' · ' + s.homeUrl, style: TextStyle(fontSize: 9, color: muted)))),
+              const SizedBox(height: 8),
+              Builder(builder: (context) {
+                final installed = _installedFor(ext.packageName);
+                return Align(alignment: Alignment.centerLeft, child: Text(
+                  installed?.reason ?? (installed == null ? 'Repository entry found. Source execution is not available until the compatible runtime is bundled.' : 'Installed package status: ' + installed.status),
+                  style: TextStyle(color: installed == null ? muted : theme.colorScheme.error, fontSize: 10),
+                ));
+              }),
             ]))],
           ));
-        })),
+        }),
     Container(width: double.infinity, margin: const EdgeInsets.fromLTRB(14, 0, 14, 12), padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(color: accent.withOpacity(.10), borderRadius: BorderRadius.circular(12)),
       child: Text('Manga_kan reads repository catalogues (repo.json and index.pb). Installing or running extension APKs requires a compatible extension runtime; adding a repository alone does not enable that runtime.', style: TextStyle(color: muted, fontSize: 10, height: 1.4))),
