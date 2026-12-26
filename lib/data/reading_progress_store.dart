@@ -68,6 +68,24 @@ class ReadingProgressStore {
     } catch (_) { return const []; }
   }
 
+  /// Returns one most-recent chapter record per manga, so the Discover shelf
+  /// represents manga history rather than repeating every chapter.
+  List<ReadingProgress> loadRecentManga() {
+    final latestByManga = <String, ReadingProgress>{};
+    for (final item in loadAll()) {
+      final identity = item.sourceId != null && item.mangaId != null
+          ? '${item.sourceId}|${item.mangaId}'
+          : '${_normalize(item.serverUrl)}|${item.mangaTitle.trim().toLowerCase()}';
+      final existing = latestByManga[identity];
+      if (existing == null || item.updatedAt.isAfter(existing.updatedAt)) {
+        latestByManga[identity] = item;
+      }
+    }
+    final recent = latestByManga.values.toList()
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return List.unmodifiable(recent);
+  }
+
   ReadingProgress? get(String serverUrl, int chapterId) {
     for (final item in loadAll()) {
       if (item.sourceId == null && item.serverUrl == _normalize(serverUrl) && item.chapterId == chapterId) return item;
