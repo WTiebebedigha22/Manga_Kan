@@ -42,14 +42,18 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
   Future<void> _restore() async {
     final prefs = await SharedPreferences.getInstance();
     final values = prefs.getStringList(_repoKey) ?? const [];
+    final initialValues = values.isEmpty
+        ? const ['Keiyoushi|https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json']
+        : values;
     if (!mounted) return;
     setState(() {
-      _repositories.addAll(values.map((value) {
+      _repositories.addAll(initialValues.map((value) {
         final parts = value.split('|');
         return _Repository(parts.length > 1 ? parts.first : '', parts.length > 1 ? parts.sublist(1).join('|') : parts.first);
       }).where((repo) => repo.url.isNotEmpty));
       _loading = false;
     });
+    if (values.isEmpty) await _persist();
     for (final repo in List<_Repository>.from(_repositories)) { _refresh(repo); }
   }
 
