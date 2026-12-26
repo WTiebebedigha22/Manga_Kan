@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manga_kan/data/manga_library_store.dart';
-import 'package:manga_kan/data/suwayomi_api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -17,14 +16,15 @@ void main() {
     });
 
     test('persists saved manga and restores it from preferences', () async {
-      const manga = SourceManga(
+      const manga = SavedManga(
         id: 11,
         title: 'Moonlit Archive',
+        serverUrl: 'http://localhost:4567',
         author: 'A. Writer',
         description: 'A fantasy story',
         genres: ['Fantasy', 'Adventure'],
       );
-      await store.save(SavedManga.fromManga(manga, 'http://localhost:4567'));
+      await store.save(manga);
 
       final restored = MangaLibraryStore(preferences).load();
       expect(restored, hasLength(1));

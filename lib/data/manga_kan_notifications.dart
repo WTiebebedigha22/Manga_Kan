@@ -1,12 +1,14 @@
+import 'dart:convert';
 import 'dart:ui';
+
+import 'package:http/http.dart' as http;
+import 'manga_library_store.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
-
-import 'app_updates_service.dart';
 
 const _taskName = 'mangaKanCheckExternalUpdates';
 const _seenKey = 'manga_kan_notified_update_ids_v1';
@@ -44,21 +46,17 @@ class MangaKanNotifications {
     final granted = await android?.requestNotificationsPermission() ?? false;
     if (!granted) return false;
 
-    // Seed the current feed so enabling notifications does not flood the
-    // notification shade with old commits and historical releases.
-    final service = AppUpdatesService();
+    // Seed the current chapter IDs for followed MangaDex titles so enabling
+    // alerts does not notify users about chapters that were already available.
+    final preferences = await SharedPreferences.getInstance();
     try {
-      final current = await service.fetch();
-      final ids = current.map((item) => item.id).whereType<String>().take(100);
-      final preferences = await SharedPreferences.getInstance();
-      await preferences.setStringList(_seenKey, ids.toList());
+      final current = await _fetchLatestFollowedChapters(preferences);
+      await preferences.setStringList(_seenKey, current.keys.toList());
       await preferences.setBool(_enabledKey, true);
       await _schedule();
       return true;
     } catch (_) {
       return false;
-    } finally {
-      service.close();
     }
   }
 
@@ -87,36 +85,79 @@ class MangaKanNotifications {
     final preferences = await SharedPreferences.getInstance();
     if (preferences.getBool(_enabledKey) != true) return;
 
-    final updates = AppUpdatesService();
-    try {
-      final items = await updates.fetch();
-      final seen = preferences.getStringList(_seenKey)?.toSet() ?? <String>{};
-      final fresh = items.where((item) =>
-          item.id != null && item.id!.isNotEmpty && !seen.contains(item.id));
-      for (final item in fresh.take(5)) {
-        await _notifications.show(
-          id: _stableId(item.id!),
-          title: item.kind == 'Release'
-              ? 'Manga_kan release available'
-              : 'Manga_kan development update',
-          body: item.title,
-          notificationDetails: const NotificationDetails(
-            android: AndroidNotificationDetails(
-              _channelId,
-              'Manga_kan updates',
-              channelDescription:
-                  'New Manga_kan releases and development announcements.',
-              importance: Importance.high,
-              priority: Priority.high,
-            ),
+    final latest = await _fetchLatestFollowedChapters(preferences);
+    final seen = preferences.getStringList(_seenKey)?.toSet() ?? <String>{};
+    final fresh = latest.entries.where((entry) => !seen.contains(entry.key));
+    for (final entry in fresh.take(10)) {
+      final update = entry.value;
+      await _notifications.show(
+        id: _stableId(entry.key),
+        title: '${update.title} has a new chapter',
+        body: update.chapterLabel,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            _channelId,
+            'Manga chapter updates',
+            channelDescription:
+                'New chapters for manga saved in your library.',
+            importance: Importance.high,
+            priority: Priority.high,
           ),
-          payload: item.url.toString(),
-        );
-        seen.add(item.id!);
-      }
-      await preferences.setStringList(_seenKey, seen.take(100).toList());
+        ),
+        payload: update.url,
+      );
+      seen.add(entry.key);
+    }
+    await preferences.setStringList(_seenKey, seen.take(500).toList());
+  }
+
+  static Future<Map<String, _FollowedChapterUpdate>> _fetchLatestFollowedChapters(
+      SharedPreferences preferences) async {
+    final library = MangaLibraryStore(preferences).load();
+    final followed = library.where((manga) =>
+        manga.sourceId == 'mangadex' &&
+        (manga.sourceMangaId ?? '').isNotEmpty).toList(growable: false);
+    final client = http.Client();
+    try {
+      final results = await Future.wait(followed.map((manga) async {
+        final uri = Uri.https('api.mangadex.org',
+            '/manga/${Uri.encodeComponent(manga.sourceMangaId!)}/feed', {
+          'limit': '1',
+          'offset': '0',
+          'order[publishAt]': 'desc',
+          'translatedLanguage[]': 'en',
+        });
+        final response = await client.get(uri, headers: const {
+          'accept': 'application/json',
+          'user-agent': 'Manga_kan/1.0 (chapter notifications)',
+        }).timeout(const Duration(seconds: 20));
+        if (response.statusCode != 200) return null;
+        final decoded = jsonDecode(response.body);
+        if (decoded is! Map<String, dynamic>) return null;
+        final data = decoded['data'];
+        if (data is! List || data.isEmpty || data.first is! Map) return null;
+        final chapter = Map<String, dynamic>.from(data.first as Map);
+        final attributes = chapter['attributes'] is Map
+            ? Map<String, dynamic>.from(chapter['attributes'] as Map)
+            : <String, dynamic>{};
+        final chapterId = chapter['id']?.toString() ?? '';
+        if (chapterId.isEmpty) return null;
+        final number = attributes['chapter']?.toString();
+        final chapterTitle = attributes['title']?.toString();
+        final label = [
+          if (number != null && number.isNotEmpty) 'Chapter $number',
+          if (chapterTitle != null && chapterTitle.isNotEmpty) chapterTitle,
+        ].join(' · ');
+        final key = 'mangadex:${manga.sourceMangaId}:$chapterId';
+        return MapEntry(key, _FollowedChapterUpdate(
+          title: manga.title,
+          chapterLabel: label.isEmpty ? 'A new chapter is available.' : label,
+          url: 'https://mangadex.org/title/${manga.sourceMangaId}',
+        ));
+      }));
+      return Map.fromEntries(results.whereType<MapEntry<String, _FollowedChapterUpdate>>());
     } finally {
-      updates.close();
+      client.close();
     }
   }
 
@@ -143,4 +184,9 @@ void mangaKanBackgroundDispatcher() {
       return false;
     }
   });
+}
+
+class _FollowedChapterUpdate {
+  const _FollowedChapterUpdate({required this.title, required this.chapterLabel, required this.url});
+  final String title, chapterLabel, url;
 }

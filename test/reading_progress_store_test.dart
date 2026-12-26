@@ -74,6 +74,29 @@ void main() {
       expect(store.get('http://two', 42), isNull);
     });
 
+    test('reading history keeps one latest chapter per manga and source', () async {
+      await store.saveForSource(
+        sourceId: 'mangadex', mangaId: 'manga-a', chapterId: 'chapter-1',
+        chapterName: 'Chapter 1', mangaTitle: 'Moonlit Archive',
+        pageIndex: 2, pageCount: 20,
+      );
+      await store.saveForSource(
+        sourceId: 'mangadex', mangaId: 'manga-a', chapterId: 'chapter-2',
+        chapterName: 'Chapter 2', mangaTitle: 'Moonlit Archive',
+        pageIndex: 4, pageCount: 20,
+      );
+      await store.saveForSource(
+        sourceId: 'mangadex', mangaId: 'manga-b', chapterId: 'chapter-1',
+        chapterName: 'Chapter 1', mangaTitle: 'Another Story',
+        pageIndex: 0, pageCount: 18,
+      );
+
+      final history = store.loadRecentManga();
+      expect(history, hasLength(2));
+      expect(history.map((item) => item.mangaId), containsAll(['manga-a', 'manga-b']));
+      expect(history.where((item) => item.mangaId == 'manga-a').single.sourceChapterId, 'chapter-2');
+    });
+
     test('removes a chapter progress record', () async {
       await store.save(
         serverUrl: 'http://server',
