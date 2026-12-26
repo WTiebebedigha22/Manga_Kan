@@ -169,9 +169,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
                   children: _library.values.map((manga) => ListTile(
                     leading: const Icon(Icons.menu_book_outlined, color: _accent),
                     title: Text(manga.title),
-                    subtitle: Text(manga.sourceId == 'mangadex'
-                      ? 'Following new chapters from MangaDex'
-                      : 'Chapter alerts will be available when this source is executable'),
+                    subtitle: Text('Following new chapters from ' + manga.sourceId),
                   )).toList(),
                 )),
             const Padding(
@@ -465,7 +463,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     if (_latestError != null) return _errorView(_latestError!, _loadLatest);
     return RefreshIndicator(onRefresh: _loadLatest, child: ListView(padding: const EdgeInsets.all(16), children: [
       const Text('Recently updated', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-      const Text('Latest updates from MangaDex', style: TextStyle(color: _muted, fontSize: 11)),
+      const Text('Latest updates from the selected source', style: TextStyle(color: _muted, fontSize: 11)),
       const SizedBox(height: 12), _grid(_latest),
     ]));
   }
@@ -527,7 +525,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     builder: (_) => SourceMangaDetailsPage(
       source: _sourceRegistry[manga.sourceId]!,
       manga: source_models.MangaCard(
-        sourceId: 'mangadex',
+        sourceId: manga.sourceId,
         id: manga.id,
         title: manga.title,
         coverUrl: manga.coverUrl,
