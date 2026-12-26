@@ -27,11 +27,26 @@ class _SourceReaderPageState extends State<SourceReaderPage> {
   Future<List<PageImage>> _loadPages() async {
     final saved = widget.downloadStore?.getForSource(sourceId: widget.source.id, mangaId: widget.mangaId, chapterId: widget.chapter.id);
     if (saved != null && saved.isComplete) {
-      return saved.pages.asMap().entries.map((entry) => PageImage(url: Uri.file(entry.value), index: entry.key)).toList(growable: false);
+      final pages = saved.pages.asMap().entries
+          .map((entry) => PageImage(url: Uri.file(entry.value), index: entry.key))
+          .toList(growable: false);
+      final progress = widget.progressStore.getForSource(
+        sourceId: widget.source.id,
+        mangaId: widget.mangaId,
+        chapterId: widget.chapter.id,
+      );
+      _index = progress?.pageIndex ?? 0;
+      // Record a title as soon as the reader opens, even if the reader never
+      // swipes away from the first page.
+      await _saveProgress(_index.clamp(0, pages.length - 1), pages.length);
+      return pages;
     }
     final pages = await widget.source.getPages(widget.chapter.id);
     final progress = widget.progressStore.getForSource(sourceId: widget.source.id, mangaId: widget.mangaId, chapterId: widget.chapter.id);
     _index = progress?.pageIndex ?? 0;
+    if (pages.isNotEmpty) {
+      await _saveProgress(_index.clamp(0, pages.length - 1), pages.length);
+    }
     return pages;
   }
 
