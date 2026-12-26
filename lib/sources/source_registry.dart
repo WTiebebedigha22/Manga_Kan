@@ -1,3 +1,4 @@
+import 'declarative_source_adapter.dart';
 import 'extension_platform.dart';
 import 'extension_source_adapter.dart';
 import 'models/source_models.dart';
@@ -101,6 +102,9 @@ class SourceRegistry {
 
   /// Catalogue-only and untrusted entries are deliberately not registered.
   Future<void> refreshExtensions() async {
+    for (final adapter in await DeclarativeSourceAdapter.loadInstalled()) {
+      register(adapter);
+    }
     for (final id in _extensionSourceIds) {
       _adapters.remove(id);
     }
@@ -113,6 +117,11 @@ class SourceRegistry {
         _extensionSourceIds.add(sourceId);
       }
     }
+  }
+
+  Future<void> removeInstalledSourcePack(String sourceId) async {
+    await DeclarativeSourceAdapter.removeInstalled(sourceId);
+    unregister(sourceId);
   }
 
   Future<AggregatedSourceResult<MangaCard>> searchAll(String query, {int page = 1}) =>
