@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,6 +32,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
   List<ExtensionDescriptor> _installedExtensions = const [];
   bool _loading = true, _showNsfw = false;
   String _query = '';
+  bool get _supportsApkInstall => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
   void initState() { super.initState(); _restore(); _refreshInstalledExtensions(); }
@@ -268,7 +270,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                 );
                 final canInstall = ext.apkUrl.isNotEmpty && (store?.signingKey.trim().isNotEmpty ?? false);
                 return Wrap(spacing: 8, runSpacing: 6, children: [
-                  if (installed == null)
+                  if (installed == null && _supportsApkInstall)
                     FilledButton.icon(
                       onPressed: canInstall ? () => _installExtension(ext) : null,
                       icon: const Icon(Icons.download_rounded, size: 16),
@@ -280,7 +282,9 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                       icon: const Icon(Icons.refresh_rounded, size: 16),
                       label: const Text('Refresh installed status'),
                     ),
-                  if (!canInstall && installed == null)
+                  if (installed == null && !_supportsApkInstall)
+                    Text('APK extensions are Android-only. Use a portable source package to install this source on iOS.', style: TextStyle(color: muted, fontSize: 10)),
+                  if (!canInstall && installed == null && _supportsApkInstall)
                     Text('Install unavailable: missing APK URL or repository signing fingerprint.',
                       style: TextStyle(color: theme.colorScheme.error, fontSize: 10)),
                 ]);
