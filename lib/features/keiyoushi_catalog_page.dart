@@ -216,18 +216,6 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
         Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _addRepository, icon: const Icon(Icons.add), label: const Text('Add repository'))),
       ]),
     )),
-    Padding(padding: const EdgeInsets.fromLTRB(14, 12, 14, 4), child: Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: accent.withOpacity(.18))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('CROSS-PLATFORM SOURCE PACKAGE', style: TextStyle(color: accent, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 5),
-        Text('Install data-only source definitions on Android and iOS. No APK or downloaded code is executed.', style: TextStyle(color: muted, fontSize: 10)),
-        TextField(controller: _sourcePackController, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'HTTPS source package URL', hintText: 'https://example.com/source.json')),
-        const SizedBox(height: 6),
-        Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _installPortableSource, icon: const Icon(Icons.install_mobile), label: const Text('Install source'))),
-      ]),
-    )),
     if (_portableSources.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(18, 10, 18, 2), child: Text('INSTALLED CROSS-PLATFORM SOURCES', style: TextStyle(color: accent, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800))),
     if (_portableSources.isNotEmpty) ..._portableSources.map((source) => Card(color: panel, margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 3), child: ListTile(
       dense: true, leading: Icon(Icons.check_circle_outline, color: theme.colorScheme.tertiary),
@@ -319,6 +307,18 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
             ]))],
           ));
         }),
+    Padding(padding: const EdgeInsets.fromLTRB(14, 12, 14, 4), child: Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: accent.withOpacity(.18))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('CROSS-PLATFORM SOURCE PACKAGE', style: TextStyle(color: accent, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 5),
+        Text('Install data-only source definitions on Android and iOS. No APK or downloaded code is executed.', style: TextStyle(color: muted, fontSize: 10)),
+        TextField(controller: _sourcePackController, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'HTTPS source package URL', hintText: 'https://example.com/source.json')),
+        const SizedBox(height: 6),
+        Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _installPortableSource, icon: const Icon(Icons.install_mobile), label: const Text('Install source'))),
+      ]),
+    )),
     Container(width: double.infinity, margin: const EdgeInsets.fromLTRB(14, 0, 14, 12), padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(color: accent.withOpacity(.10), borderRadius: BorderRadius.circular(12)),
       child: Text('Manga_Kan supports portable, data-only source packages on Android and iOS. Mihon/Tachiyomi APK extensions remain Android-only and require a compatible runtime; adding a catalogue repository does not make its APK executable.', style: TextStyle(color: muted, fontSize: 10, height: 1.4))),
