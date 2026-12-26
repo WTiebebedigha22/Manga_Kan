@@ -38,14 +38,14 @@ class _SourceReaderPageState extends State<SourceReaderPage> {
       _index = progress?.pageIndex ?? 0;
       // Record a title as soon as the reader opens, even if the reader never
       // swipes away from the first page.
-      await _saveProgress(_index.clamp(0, pages.length - 1), pages.length);
+      await _saveProgress(_index.clamp(0, pages.length - 1).toInt(), pages.length);
       return pages;
     }
     final pages = await widget.source.getPages(widget.chapter.id);
     final progress = widget.progressStore.getForSource(sourceId: widget.source.id, mangaId: widget.mangaId, chapterId: widget.chapter.id);
     _index = progress?.pageIndex ?? 0;
     if (pages.isNotEmpty) {
-      await _saveProgress(_index.clamp(0, pages.length - 1), pages.length);
+      await _saveProgress(_index.clamp(0, pages.length - 1).toInt(), pages.length);
     }
     return pages;
   }
