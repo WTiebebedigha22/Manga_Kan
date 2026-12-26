@@ -103,7 +103,8 @@ class SourceRegistry {
   /// Catalogue-only and untrusted entries are deliberately not registered.
   Future<void> refreshExtensions() async {
     for (final adapter in await DeclarativeSourceAdapter.loadInstalled()) {
-      register(adapter);
+      // A portable package must never shadow a built-in or already registered adapter.
+      if (!_adapters.containsKey(adapter.id)) register(adapter);
     }
     for (final id in _extensionSourceIds) {
       _adapters.remove(id);
