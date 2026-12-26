@@ -30,12 +30,13 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
   final Map<String, String> _errors = {};
   final SourceRegistry _extensionRegistry = SourceRegistry();
   List<ExtensionDescriptor> _installedExtensions = const [];
+  List<DeclarativeSourceAdapter> _portableSources = const [];
   bool _loading = true, _showNsfw = false;
   String _query = '';
   bool get _supportsApkInstall => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
-  void initState() { super.initState(); _restore(); _refreshInstalledExtensions(); }
+  void initState() { super.initState(); _restore(); _refreshInstalledExtensions(); _refreshPortableSources(); }
   @override
   void dispose() {
     _urlController.dispose(); _nameController.dispose(); _searchController.dispose(); _sourcePackController.dispose();
@@ -101,10 +102,22 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
     try {
       await DeclarativeSourceAdapter.installFromUrl(url);
       _sourcePackController.clear();
-      _notice('Cross-platform source installed. Return to Explore and refresh sources.');
+      await _refreshPortableSources();
+      _notice('Cross-platform source installed. Return to Explore; its source list will refresh automatically.');
     } catch (error) {
       _notice('Could not install source package: $error');
     }
+  }
+
+  Future<void> _refreshPortableSources() async {
+    final sources = await DeclarativeSourceAdapter.loadInstalled();
+    if (mounted) setState(() => _portableSources = sources);
+  }
+
+  Future<void> _removePortableSource(String id) async {
+    await _extensionRegistry.removeInstalledSourcePack(id);
+    await _refreshPortableSources();
+    _notice('Source removed.');
   }
 
   Future<void> _refreshInstalledExtensions() async {
@@ -215,6 +228,13 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
         Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _installPortableSource, icon: const Icon(Icons.install_mobile), label: const Text('Install source'))),
       ]),
     )),
+    if (_portableSources.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(18, 10, 18, 2), child: Text('INSTALLED CROSS-PLATFORM SOURCES', style: TextStyle(color: accent, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800))),
+    if (_portableSources.isNotEmpty) ..._portableSources.map((source) => Card(color: panel, margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 3), child: ListTile(
+      dense: true, leading: Icon(Icons.check_circle_outline, color: theme.colorScheme.tertiary),
+      title: Text(source.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+      subtitle: Text(source.id + ' · ' + source.language, style: TextStyle(color: muted, fontSize: 10)),
+      trailing: IconButton(tooltip: 'Remove source', onPressed: () => _removePortableSource(source.id), icon: const Icon(Icons.delete_outline)),
+    ))),
     if (_repositories.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(18, 12, 18, 4), child: Row(children: [
       Expanded(child: Text('YOUR REPOSITORIES', style: TextStyle(color: accent, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800))),
       Text('${_repositories.length} added', style: TextStyle(color: muted, fontSize: 10)),
