@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 
 /// Legacy default URL retained for backwards-compatible callers.
 const keiyoushiIndexUrl =
-    'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb';
+    'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json';
 
 class KeiyoushiStore {
   const KeiyoushiStore({
@@ -94,7 +94,7 @@ class KeiyoushiStoreClient {
       throw const KeiyoushiStoreException('Repository must be a JSON object or extension catalogue array.');
     }
     // Some catalogue mirrors wrap the list in an `extensions` property.
-    final wrapped = decoded['extensions'];
+    final wrapped = decoded['extensions'] ?? (decoded['extensionList'] is Map ? (decoded['extensionList'] as Map)['extensions'] : null);
     if (wrapped is List) return _parseJsonCatalogue(wrapped, uri, metadata: decoded);
     final index = decoded['index_v2'] ?? decoded['index'];
     if (index is! String || index.isEmpty) {
@@ -133,7 +133,8 @@ class KeiyoushiStoreClient {
       final packageName = (item['pkg'] ?? item['packageName'] ?? item['package'])
           ?.toString().trim() ?? '';
       if (name.isEmpty || packageName.isEmpty) continue;
-      final apk = (item['apk'] ?? item['apkUrl'] ?? '').toString().trim();
+      final resources = item['resources'] is Map ? Map<String, dynamic>.from(item['resources'] as Map) : <String, dynamic>{};
+      final apk = (item['apk'] ?? item['apkUrl'] ?? resources['apkUrl'] ?? '').toString().trim();
       final apkUri = apk.isEmpty
           ? ''
           : uri.resolve(apk.contains('/') ? apk : 'apk/$apk').toString();
@@ -164,15 +165,17 @@ class KeiyoushiStoreClient {
         name: name,
         packageName: packageName,
         apkUrl: apkUri,
-        iconUrl: '',
-        extensionLib: (item['lib'] ?? '').toString(),
+        iconUrl: (resources['iconUrl'] ?? item['iconUrl'] ?? '').toString(),
+        extensionLib: (item['lib'] ?? item['extensionLib'] ?? '').toString(),
         versionCode: (item['code'] is num)
             ? (item['code'] as num).toInt()
-            : int.tryParse(item['code']?.toString() ?? '') ?? 0,
-        versionName: (item['version'] ?? '').toString(),
-        contentWarning: nsfw
+             : int.tryParse((item['code'] ?? item['versionCode'])?.toString() ?? '') ?? 0,
+        versionName: (item['version'] ?? item['versionName'] ?? '').toString(),
+        contentWarning: nsfw || item['contentWarning']?.toString().contains('NSFW') == true
             ? KeiyoushiContentWarning.nsfw
-            : KeiyoushiContentWarning.safe,
+            : (item['contentWarning']?.toString().contains('MIXED') == true
+                ? KeiyoushiContentWarning.mixed
+                : KeiyoushiContentWarning.safe),
         sources: List.unmodifiable(sources),
       ));
     }
@@ -182,13 +185,14 @@ class KeiyoushiStoreClient {
       );
     }
     final meta = metadata?['meta'];
+    final contact = metadata?['contact'];
     final metaMap = meta is Map ? Map<String, dynamic>.from(meta) : metadata ?? {};
     final repoName = (metaMap['name'] ?? metadata?['name'])?.toString();
     return KeiyoushiStore(
       name: repoName?.trim().isNotEmpty == true ? repoName!.trim() : uri.host,
       badgeLabel: repoName?.trim().isNotEmpty == true ? repoName!.trim() : uri.host,
       signingKey: (metaMap['signingKeyFingerprint'] ?? '').toString(),
-      website: (metaMap['website'] ?? '').toString(),
+      website: (metaMap['website'] ?? (contact is Map ? contact['website'] : null) ?? '').toString(),
       indexUrl: uri.toString(),
       extensions: List.unmodifiable(extensions),
     );
