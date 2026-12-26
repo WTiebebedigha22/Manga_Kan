@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/keiyoushi_store.dart';
+import '../sources/declarative_source_adapter.dart';
 import '../sources/models/source_models.dart';
 import '../sources/source_registry.dart';
 
@@ -22,6 +23,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
   final _urlController = TextEditingController();
   final _nameController = TextEditingController();
   final _searchController = TextEditingController();
+  final _sourcePackController = TextEditingController();
   final List<_Repository> _repositories = [];
   final Map<String, KeiyoushiStore> _stores = {};
   final Map<String, String> _errors = {};
@@ -34,7 +36,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
   void initState() { super.initState(); _restore(); _refreshInstalledExtensions(); }
   @override
   void dispose() {
-    _urlController.dispose(); _nameController.dispose(); _searchController.dispose();
+    _urlController.dispose(); _nameController.dispose(); _searchController.dispose(); _sourcePackController.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -88,6 +90,18 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
       }
     } catch (error) {
       _notice('Could not install ${extension.name}: $error');
+    }
+  }
+
+  Future<void> _installPortableSource() async {
+    final url = _sourcePackController.text.trim();
+    if (url.isEmpty) return;
+    try {
+      await DeclarativeSourceAdapter.installFromUrl(url);
+      _sourcePackController.clear();
+      _notice('Cross-platform source installed. Return to Explore and refresh sources.');
+    } catch (error) {
+      _notice('Could not install source package: $error');
     }
   }
 
@@ -187,6 +201,18 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
         Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _addRepository, icon: const Icon(Icons.add), label: const Text('Add repository'))),
       ]),
     )),
+    Padding(padding: const EdgeInsets.fromLTRB(14, 12, 14, 4), child: Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: accent.withOpacity(.18))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('CROSS-PLATFORM SOURCE PACKAGE', style: TextStyle(color: accent, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 5),
+        Text('Install data-only source definitions on Android and iOS. No APK or downloaded code is executed.', style: TextStyle(color: muted, fontSize: 10)),
+        TextField(controller: _sourcePackController, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'HTTPS source package URL', hintText: 'https://example.com/source.json')),
+        const SizedBox(height: 6),
+        Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _installPortableSource, icon: const Icon(Icons.install_mobile), label: const Text('Install source'))),
+      ]),
+    )),
     if (_repositories.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(18, 12, 18, 4), child: Row(children: [
       Expanded(child: Text('YOUR REPOSITORIES', style: TextStyle(color: accent, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800))),
       Text('${_repositories.length} added', style: TextStyle(color: muted, fontSize: 10)),
@@ -271,7 +297,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
         }),
     Container(width: double.infinity, margin: const EdgeInsets.fromLTRB(14, 0, 14, 12), padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(color: accent.withOpacity(.10), borderRadius: BorderRadius.circular(12)),
-      child: Text('Manga_kan reads repository catalogues (repo.json and index.pb). Installing or running extension APKs requires a compatible extension runtime; adding a repository alone does not enable that runtime.', style: TextStyle(color: muted, fontSize: 10, height: 1.4))),
+      child: Text('Manga_Kan supports portable, data-only source packages on Android and iOS. Mihon/Tachiyomi APK extensions remain Android-only and require a compatible runtime; adding a catalogue repository does not make its APK executable.', style: TextStyle(color: muted, fontSize: 10, height: 1.4))),
   ]);
   }
 
