@@ -293,9 +293,12 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
             final actions = Row(mainAxisSize: MainAxisSize.min, children: [
               IconButton(
                 tooltip: 'Extension repositories',
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => const Scaffold(body: SafeArea(child: KeiyoushiCatalogPage())),
-                )),
+                ));
+                if (mounted) await _refreshSources();
+              },
                 icon: const Icon(Icons.extension_outlined, color: _accent),
               ),
               IconButton(
@@ -452,7 +455,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
 
   List<DirectManga> _recommendations() {
     final savedTags = _library.values.expand((m) => m.tags).map((t) => t.toLowerCase()).toSet();
-    final candidates = _popular.where((m) => !_library.containsKey(m.id));
+    final candidates = _popular.where((m) => !_library.containsKey(_libraryKey(m)));
     if (savedTags.isEmpty) return candidates.toList();
     final matched = candidates.where((m) => m.tags.any((tag) => savedTags.contains(tag.toLowerCase()))).toList();
     return matched.isEmpty ? candidates.toList() : matched;
@@ -505,7 +508,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
         Container(color: _panel, child: const Icon(Icons.auto_stories, color: _accent)),
         if (manga.coverUrl != null) Image.network(manga.coverUrl.toString(), fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => const SizedBox()),
-        if (_library.containsKey(manga.id)) const Positioned(right: 5, top: 5, child: Icon(Icons.bookmark, color: _accent)),
+        if (_library.containsKey(_libraryKey(manga))) const Positioned(right: 5, top: 5, child: Icon(Icons.bookmark, color: _accent)),
       ]))),
       const SizedBox(height: 5),
       Text(manga.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
