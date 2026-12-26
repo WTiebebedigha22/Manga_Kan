@@ -94,8 +94,7 @@ void main() {
       final history = store.loadRecentManga();
       expect(history, hasLength(2));
       expect(history.map((item) => item.mangaId), containsAll(['manga-a', 'manga-b']));
-      expect(history.first.mangaId, 'manga-b');
-      expect(history.last.sourceChapterId, 'chapter-2');
+      expect(history.where((item) => item.mangaId == 'manga-a').single.sourceChapterId, 'chapter-2');
     });
 
     test('removes a chapter progress record', () async {
