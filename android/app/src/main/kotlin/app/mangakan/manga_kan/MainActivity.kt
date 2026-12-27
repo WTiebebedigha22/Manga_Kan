@@ -9,7 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newCachedThreadPool()
     private lateinit var extensionHost: ExtensionHost
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
