@@ -53,7 +53,11 @@ void main() {
     expect(requestedUrl,
       'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json');
     final mangaPlusLabel = find.text('MANGA Plus by SHUEISHA').first;
-    await tester.scrollUntilVisible(mangaPlusLabel, 250);
+    await tester.scrollUntilVisible(
+      mangaPlusLabel,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     expect(find.text('MANGA Plus by SHUEISHA'), findsWidgets);
   });
