@@ -100,18 +100,23 @@ internal class MihonRuntime(
             packageManager.getInstalledPackages(flags)
         }
         val results = installed.mapNotNull { info ->
-            val metadata = info.applicationInfo?.metaData ?: return@mapNotNull null
-            val className = metadata.getString(META_CLASS)
-            val factoryName = metadata.getString(META_FACTORY)
-            // Some compatible extensions omit the legacy uses-feature declaration.
-            // Their Tachiyomi entry-point metadata is the authoritative identifier.
-            if (info.reqFeatures.orEmpty().none { it.name == FEATURE } && className.isNullOrBlank() && factoryName.isNullOrBlank()) return@mapNotNull null
+            // Package metadata is absent in some repackaged/legacy extension APKs.
+            // Keep packages using the established Mihon/Tachiyomi extension namespace
+            // visible in the repository UI so they are not falsely labelled "Not installed".
+            val metadata = info.applicationInfo?.metaData
+            val className = metadata?.getString(META_CLASS)
+            val factoryName = metadata?.getString(META_FACTORY)
+            val isExtensionPackage = info.packageName.contains(".extension.", ignoreCase = true)
+            val declaresExtensionFeature = info.reqFeatures.orEmpty().any { it.name == FEATURE }
+            if (!declaresExtensionFeature && className.isNullOrBlank() && factoryName.isNullOrBlank() && !isExtensionPackage) {
+                return@mapNotNull null
+            }
             val entryPoint = className?.takeIf(String::isNotBlank)
                 ?: factoryName?.takeIf(String::isNotBlank)
             val fingerprint = signingFingerprint(info)
             val trusted = fingerprint != null && isTrusted(fingerprint)
-            val apiVersion = metadata.get("tachiyomix.extensionLib")?.toString()
-                ?: metadata.get("tachiyomi.extension-lib")?.toString()
+            val apiVersion = metadata?.get("tachiyomix.extensionLib")?.toString()
+                ?: metadata?.get("tachiyomi.extension-lib")?.toString()
                 ?: inferApiVersion(info.versionName)
             val language = extractLanguage(info.packageName)
             val label = metadata.getString("tachiyomix.name")
