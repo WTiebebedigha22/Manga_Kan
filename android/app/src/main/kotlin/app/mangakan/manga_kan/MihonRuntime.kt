@@ -274,6 +274,7 @@ internal class MihonRuntime(
                     ?: (loaded.source as? HttpSource)?.getImageUrl(page)
                     ?: page.url
             }
+            page.imageUrl = imageUrl
             val headers = (loaded.source as? HttpSource)?.getPageHeaders(page)?.toMultimap()
                 ?.mapValues { it.value.joinToString(", ") }.orEmpty()
             mapOf("url" to imageUrl, "headers" to headers, "index" to index)
