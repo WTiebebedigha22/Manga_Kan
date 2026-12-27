@@ -45,6 +45,9 @@ class ExtensionHost(private val context: Context) {
         if (info.reqFeatures.orEmpty().none { it.name == "tachiyomi.extension" }) return null
         val metadata = appInfo.metaData
         val className = metadata?.getString("tachiyomi.extension.class")
+        val factoryName = metadata?.getString("tachiyomi.extension.factory")
+        val declaredEntryPoint = className?.takeIf { it.isNotBlank() }
+            ?: factoryName?.takeIf { it.isNotBlank() }
         val apiVersion = metadata?.get("tachiyomix.extensionLib")?.toString()
             ?: metadata?.get("tachiyomi.extension-lib")?.toString()
         val fingerprint = signingFingerprint(info)
@@ -60,7 +63,7 @@ class ExtensionHost(private val context: Context) {
         val reason = when {
             fingerprint == null -> "The package has no verifiable signing certificate."
             !trusted -> "Signing key has not been explicitly trusted. Review the repository fingerprint before trusting it."
-            className.isNullOrBlank() -> "Signing key trusted. The extension manifest does not declare a source class."
+            declaredEntryPoint == null -> "Signing key trusted. The extension manifest does not declare a source class or factory."
             !apiSupported -> "Signing key trusted, but extension API version " + (apiVersion ?: "unknown") + " is unsupported. Supported versions: 1.4 and 1.6."
             else -> "Signing key trusted and extension API version is supported. The Mihon runtime bridge is not bundled yet; source execution is unavailable."
         }
@@ -78,6 +81,8 @@ class ExtensionHost(private val context: Context) {
             "sourceIds" to emptyList<String>(),
             "extensionLibVersion" to apiVersion,
             "sourceClass" to className,
+            "sourceFactory" to factoryName,
+            "declaredEntryPoint" to declaredEntryPoint,
             "runtimeSupported" to false,
         )
     }
