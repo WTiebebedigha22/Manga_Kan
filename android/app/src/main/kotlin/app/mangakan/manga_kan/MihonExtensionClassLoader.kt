@@ -27,7 +27,9 @@ internal class MihonExtensionClassLoader(
     parent,
 ) {
     override fun loadClass(name: String, resolve: Boolean): Class<*> {
-        synchronized(getClassLoadingLock(name)) {
+        // DexClassLoader on Android does not expose getClassLoadingLock to Kotlin.
+        // A per-loader monitor still serializes class definition safely.
+        synchronized(this) {
             findLoadedClass(name)?.let { return it }
 
             if (mustDelegateToHost(name)) {
