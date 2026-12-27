@@ -42,3 +42,56 @@ Do not add the package as a dependency or raise Manga_kan's minimum Dart/Flutter
 ## Security invariant
 
 Do not install or execute an APK solely because it appears in index.pb. Verify package identity and signing key, expose trust/compatibility state, and require user consent. Never label catalogue-only metadata as an installed source.
+
+## Android runtime implementation decision (27 December 2026)
+
+The implementation reference selected for the Android APK host is the Apache-2.0
+Kototoro Mihon integration, pinned for review to
+`Kototoro-app/Kototoro@556a7c8a16137203500dbaa5ecd275213ae5e30e`. Relevant upstream implementation areas:
+
+- `app/src/main/kotlin/org/skepsun/kototoro/mihon/MihonExtensionLoader.kt`:
+  installed APK discovery, source-class and SourceFactory loading, API/library
+  compatibility checks, and per-extension failure reporting.
+- `app/src/main/kotlin/org/skepsun/kototoro/mihon/util/ChildFirstPathClassLoader.kt`:
+  extension class loading with host API classes delegated to the host.
+- `app/src/main/kotlin/org/skepsun/kototoro/mihon/compat/KotoInjektBridge.kt`:
+  host dependency registration expected by Mihon extensions.
+- `app/src/main/kotlin/org/skepsun/kototoro/mihon/compat/KotoNetworkHelper.kt`:
+  extension HTTP client, cookies, and request context.
+- `app/src/main/kotlin/org/skepsun/kototoro/mihon/model/MihonMangaSource.kt`:
+  conversion of Mihon source operations and models to application-facing content.
+
+This is an implementation reference, not a drop-in Android library. These files
+depend on Kototoro's network, preferences, model, DI, and extension-runtime
+infrastructure. Porting only the class loader would still fail at runtime because
+extension constructors and HTTP sources resolve Mihon API and Injekt services
+from the host class loader.
+
+### Required Manga_kan port
+
+1. Vendor/adapt the compatible Mihon source API and model implementations,
+   preserving upstream license and copyright notices.
+2. Implement a parent-first host API class space plus child-first extension APK
+   class loading; support both manifest-declared source classes and factories.
+3. Register the actual Injekt dependencies expected by the selected extension
+   ABI, including Android context/resources, serialization, network helper,
+   OkHttp and cookie handling. Pin versions as a single tested ABI set.
+4. Add source-scoped request context and map popular/latest/search, manga
+   details, chapters, page lists, page resolution, and image headers into the
+   existing Flutter MethodChannel contract.
+5. Keep trust checks before class loading, isolate failures per package/source,
+   and invalidate loaded classes when the APK version or trusted signing
+   certificate changes.
+6. Add real API 1.4 and 1.6 fixture APKs, including a multi-source factory,
+   then verify every declared source end-to-end on Android.
+
+The current Flutter-generated Android project is created inside CI rather than
+committed as a complete Gradle project. Therefore the Android runtime dependency
+and Kotlin source integration must be added to the APK workflow's generated
+Gradle project (or the Android platform project must be committed first). Do not
+introduce an unpinned floating dependency or claim runtime support before the
+fixture APKs pass.
+
+**Status:** investigation and integration target selected; the execution runtime
+is still unavailable. The current `ExtensionHost` intentionally returns no
+source IDs and the MethodChannel source operations remain fail-closed.
