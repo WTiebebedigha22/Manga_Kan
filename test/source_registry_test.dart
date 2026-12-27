@@ -46,6 +46,16 @@ void main() {
     expect(result.failures.single.sourceId, 'offline');
   });
 
+  test('aggregates only the selected source IDs', () async {
+    final registry = SourceRegistry(
+      adapters: [FakeAdapter('english'), FakeAdapter('japanese')],
+      extensionPlatform: FakePlatform(),
+    );
+    final result = await registry.popularAll(sourceIds: {'japanese'});
+    expect(result.items.map((item) => item.sourceId), ['japanese']);
+    expect(result.failures, isEmpty);
+  });
+
   test('does not expose extension catalogue entries as executable sources', () async {
     final platform = FakePlatform(extensions: const [
       ExtensionDescriptor(
