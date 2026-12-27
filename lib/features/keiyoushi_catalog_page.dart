@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/keiyoushi_store.dart';
+import '../sources/declarative_source_adapter.dart';
 import '../sources/models/source_models.dart';
 import '../sources/source_registry.dart';
 
@@ -22,19 +24,22 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
   final _urlController = TextEditingController();
   final _nameController = TextEditingController();
   final _searchController = TextEditingController();
+  final _sourcePackController = TextEditingController();
   final List<_Repository> _repositories = [];
   final Map<String, KeiyoushiStore> _stores = {};
   final Map<String, String> _errors = {};
   final SourceRegistry _extensionRegistry = SourceRegistry();
   List<ExtensionDescriptor> _installedExtensions = const [];
+  List<DeclarativeSourceAdapter> _portableSources = const [];
   bool _loading = true, _showNsfw = false;
   String _query = '';
+  bool get _supportsApkInstall => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
-  void initState() { super.initState(); _restore(); _refreshInstalledExtensions(); }
+  void initState() { super.initState(); _restore(); _refreshInstalledExtensions(); _refreshPortableSources(); }
   @override
   void dispose() {
-    _urlController.dispose(); _nameController.dispose(); _searchController.dispose();
+    _urlController.dispose(); _nameController.dispose(); _searchController.dispose(); _sourcePackController.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -91,12 +96,65 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
     }
   }
 
+  Future<void> _installPortableSource() async {
+    final url = _sourcePackController.text.trim();
+    if (url.isEmpty) return;
+    try {
+      await DeclarativeSourceAdapter.installFromUrl(url);
+      _sourcePackController.clear();
+      await _refreshPortableSources();
+      _notice('Cross-platform source installed. Return to Explore; its source list will refresh automatically.');
+    } catch (error) {
+      _notice('Could not install source package: $error');
+    }
+  }
+
+  Future<void> _refreshPortableSources() async {
+    final sources = await DeclarativeSourceAdapter.loadInstalled();
+    if (mounted) setState(() => _portableSources = sources);
+  }
+
+  Future<void> _removePortableSource(String id) async {
+    await _extensionRegistry.removeInstalledSourcePack(id);
+    await _refreshPortableSources();
+    _notice('Source removed.');
+  }
+
   Future<void> _refreshInstalledExtensions() async {
     try {
       await _extensionRegistry.refreshExtensions();
       if (mounted) setState(() => _installedExtensions = _extensionRegistry.extensions);
     } catch (_) {
       if (mounted) setState(() => _installedExtensions = const []);
+    }
+  }
+
+  Future<void> _trustInstalledExtension(ExtensionDescriptor extension) async {
+    final fingerprint = extension.signingFingerprint?.trim() ?? '';
+    if (fingerprint.isEmpty) {
+      _notice('Cannot trust this package: no verifiable signing fingerprint was found.');
+      return;
+    }
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Trust extension signing key?'),
+        content: SelectableText(
+          'This trusts the signing certificate for ${extension.name}. Only proceed if you trust the repository and its publisher.\n\nSHA-256: $fingerprint\n\nTrust does not enable APK execution; the Mihon runtime bridge is still required.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Trust key')),
+        ],
+      ),
+    );
+    if (approved != true) return;
+    try {
+      await _extensionRegistry.trustExtensionFingerprint(fingerprint);
+      await _refreshInstalledExtensions();
+      _notice('Signing key trusted. Extension execution remains unavailable until the compatible runtime is implemented.');
+    } catch (error) {
+      _notice('Could not trust extension key: $error');
     }
   }
 
@@ -187,6 +245,13 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
         Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _addRepository, icon: const Icon(Icons.add), label: const Text('Add repository'))),
       ]),
     )),
+    if (_portableSources.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(18, 10, 18, 2), child: Text('INSTALLED CROSS-PLATFORM SOURCES', style: TextStyle(color: accent, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800))),
+    if (_portableSources.isNotEmpty) ..._portableSources.map((source) => Card(color: panel, margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 3), child: ListTile(
+      dense: true, leading: Icon(Icons.check_circle_outline, color: theme.colorScheme.tertiary),
+      title: Text(source.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+      subtitle: Text(source.id + ' · ' + source.language, style: TextStyle(color: muted, fontSize: 10)),
+      trailing: IconButton(tooltip: 'Remove source', onPressed: () => _removePortableSource(source.id), icon: const Icon(Icons.delete_outline)),
+    ))),
     if (_repositories.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(18, 12, 18, 4), child: Row(children: [
       Expanded(child: Text('YOUR REPOSITORIES', style: TextStyle(color: accent, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800))),
       Text('${_repositories.length} added', style: TextStyle(color: muted, fontSize: 10)),
@@ -242,7 +307,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                 );
                 final canInstall = ext.apkUrl.isNotEmpty && (store?.signingKey.trim().isNotEmpty ?? false);
                 return Wrap(spacing: 8, runSpacing: 6, children: [
-                  if (installed == null)
+                  if (installed == null && _supportsApkInstall)
                     FilledButton.icon(
                       onPressed: canInstall ? () => _installExtension(ext) : null,
                       icon: const Icon(Icons.download_rounded, size: 16),
@@ -254,7 +319,15 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                       icon: const Icon(Icons.refresh_rounded, size: 16),
                       label: const Text('Refresh installed status'),
                     ),
-                  if (!canInstall && installed == null)
+                  if (installed?.status == 'untrusted' && (installed?.signingFingerprint?.isNotEmpty ?? false))
+                    FilledButton.tonalIcon(
+                      onPressed: () => _trustInstalledExtension(installed!),
+                      icon: const Icon(Icons.verified_user_outlined, size: 16),
+                      label: const Text('Trust signing key'),
+                    ),
+                  if (installed == null && !_supportsApkInstall)
+                    Text('APK extensions are Android-only. Use a portable source package to install this source on iOS.', style: TextStyle(color: muted, fontSize: 10)),
+                  if (!canInstall && installed == null && _supportsApkInstall)
                     Text('Install unavailable: missing APK URL or repository signing fingerprint.',
                       style: TextStyle(color: theme.colorScheme.error, fontSize: 10)),
                 ]);
@@ -263,15 +336,44 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                 final installed = _installedFor(ext.packageName);
                 return Align(alignment: Alignment.centerLeft, child: Text(
                   installed?.reason ?? (installed == null ? 'Repository entry found. Install this extension to make its package available on Android.' : 'Installed package status: ' + installed.status),
-                  style: TextStyle(color: installed == null ? muted : theme.colorScheme.error, fontSize: 10),
+                  style: TextStyle(
+                    color: installed == null ? muted : installed.status == 'trusted'
+                        ? theme.colorScheme.tertiary : theme.colorScheme.error,
+                    fontSize: 10,
+                  ),
                 ));
+              }),
+              Builder(builder: (context) {
+                final installed = _installedFor(ext.packageName);
+                if (installed == null) return const SizedBox.shrink();
+                final api = installed.extensionLibVersion ?? 'unknown';
+                final sourceClass = installed.sourceClass;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Text(
+                    'API: $api · Source class: ${sourceClass?.isNotEmpty == true ? sourceClass : 'missing'} · Runtime: ${installed.runtimeSupported ? 'available' : 'not available'}',
+                    style: TextStyle(color: muted, fontSize: 9),
+                  ),
+                );
               }),
             ]))],
           ));
         }),
+    Padding(padding: const EdgeInsets.fromLTRB(14, 12, 14, 4), child: Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: accent.withOpacity(.18))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('CROSS-PLATFORM SOURCE PACKAGE', style: TextStyle(color: accent, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 5),
+        Text('Install data-only source definitions on Android and iOS. No APK or downloaded code is executed.', style: TextStyle(color: muted, fontSize: 10)),
+        TextField(controller: _sourcePackController, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'HTTPS source package URL', hintText: 'https://example.com/source.json')),
+        const SizedBox(height: 6),
+        Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _installPortableSource, icon: const Icon(Icons.install_mobile), label: const Text('Install source'))),
+      ]),
+    )),
     Container(width: double.infinity, margin: const EdgeInsets.fromLTRB(14, 0, 14, 12), padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(color: accent.withOpacity(.10), borderRadius: BorderRadius.circular(12)),
-      child: Text('Manga_kan reads repository catalogues (repo.json and index.pb). Installing or running extension APKs requires a compatible extension runtime; adding a repository alone does not enable that runtime.', style: TextStyle(color: muted, fontSize: 10, height: 1.4))),
+      child: Text('Manga_Kan supports portable, data-only source packages on Android and iOS. Mihon/Tachiyomi APK extensions remain Android-only and require a compatible runtime; adding a catalogue repository does not make its APK executable.', style: TextStyle(color: muted, fontSize: 10, height: 1.4))),
   ]);
   }
 

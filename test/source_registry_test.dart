@@ -37,11 +37,23 @@ class FakeAdapter implements SourceAdapter {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   test('aggregates results while isolating source errors', () async {
     final registry = SourceRegistry(adapters: [FakeAdapter('healthy'), FakeAdapter('offline', fail: true)], extensionPlatform: FakePlatform());
     final result = await registry.searchAll('query');
     expect(result.items.single.sourceId, 'healthy');
     expect(result.failures.single.sourceId, 'offline');
+  });
+
+  test('aggregates only the selected source IDs', () async {
+    final registry = SourceRegistry(
+      adapters: [FakeAdapter('english'), FakeAdapter('japanese')],
+      extensionPlatform: FakePlatform(),
+    );
+    final result = await registry.popularAll(sourceIds: {'japanese'});
+    expect(result.items.map((item) => item.sourceId), ['japanese']);
+    expect(result.failures, isEmpty);
   });
 
   test('does not expose extension catalogue entries as executable sources', () async {

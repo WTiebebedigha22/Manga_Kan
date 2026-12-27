@@ -1,3 +1,4 @@
+import 'declarative_source_adapter.dart';
 import 'extension_platform.dart';
 import 'extension_source_adapter.dart';
 import 'models/source_models.dart';
@@ -17,6 +18,7 @@ class SourceRegistry {
   final Map<String, SourceAdapter> _adapters = {};
   List<ExtensionDescriptor> _extensions = const [];
   final Set<String> _extensionSourceIds = {};
+  final Set<String> _portableSourceIds = {};
   static const _defaultSourceKey = 'manga_kan.default_source_id';
   String? _defaultSourceId;
   String? get defaultSourceId => _defaultSourceId;
@@ -101,6 +103,10 @@ class SourceRegistry {
 
   /// Catalogue-only and untrusted entries are deliberately not registered.
   Future<void> refreshExtensions() async {
+    for (final adapter in await DeclarativeSourceAdapter.loadInstalled()) {
+      // A portable package must never shadow a built-in or already registered adapter.
+      if (!_adapters.containsKey(adapter.id)) register(adapter);
+    }
     for (final id in _extensionSourceIds) {
       _adapters.remove(id);
     }
@@ -115,15 +121,22 @@ class SourceRegistry {
     }
   }
 
-  Future<AggregatedSourceResult<MangaCard>> searchAll(String query, {int page = 1}) =>
-      _aggregate((source) => source.search(query, page: page));
-  Future<AggregatedSourceResult<MangaCard>> popularAll({int page = 1}) =>
-      _aggregate((source) => source.getPopular(page: page));
-  Future<AggregatedSourceResult<MangaCard>> latestAll({int page = 1}) =>
-      _aggregate((source) => source.getLatest(page: page));
+  Future<void> removeInstalledSourcePack(String sourceId) async {
+    await DeclarativeSourceAdapter.removeInstalled(sourceId);
+    unregister(sourceId);
+    _portableSourceIds.remove(sourceId);
+  }
 
-  Future<AggregatedSourceResult<MangaCard>> _aggregate(Future<SourcePage> Function(SourceAdapter source) request) async {
-    final results = await Future.wait(enabled.map((source) async {
+  Future<AggregatedSourceResult<MangaCard>> searchAll(String query, {int page = 1, Set<String>? sourceIds}) =>
+      _aggregate((source) => source.search(query, page: page), sourceIds: sourceIds);
+  Future<AggregatedSourceResult<MangaCard>> popularAll({int page = 1, Set<String>? sourceIds}) =>
+      _aggregate((source) => source.getPopular(page: page), sourceIds: sourceIds);
+  Future<AggregatedSourceResult<MangaCard>> latestAll({int page = 1, Set<String>? sourceIds}) =>
+      _aggregate((source) => source.getLatest(page: page), sourceIds: sourceIds);
+
+  Future<AggregatedSourceResult<MangaCard>> _aggregate(Future<SourcePage> Function(SourceAdapter source) request, {Set<String>? sourceIds}) async {
+    final sources = enabled.where((source) => sourceIds == null || sourceIds.contains(source.id)).toList(growable: false);
+    final results = await Future.wait(sources.map((source) async {
       try {
         return (source.id, await request(source), null as Object?);
       } catch (error) {
