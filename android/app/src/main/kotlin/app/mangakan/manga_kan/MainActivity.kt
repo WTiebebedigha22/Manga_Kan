@@ -45,10 +45,32 @@ class MainActivity : FlutterActivity() {
                 ?: throw IllegalArgumentException("Missing repository signing fingerprint.")
             extensionHost.downloadVerifyAndPromptInstall(url, packageName, fingerprint)
         }
-        "getPopular", "getLatest", "search", "getDetails", "getChapters", "getPages" ->
-            throw UnsupportedOperationException(
-                "No compatible Mihon runtime is bundled. The catalogue APK has not been executed.",
-            )
+        "getPopular" -> extensionHost.getPopular(
+            call.argument<String>("sourceId") ?: throw IllegalArgumentException("Missing sourceId."),
+            call.argument<Int>("page") ?: 1,
+        )
+        "getLatest" -> extensionHost.getLatest(
+            call.argument<String>("sourceId") ?: throw IllegalArgumentException("Missing sourceId."),
+            call.argument<Int>("page") ?: 1,
+        )
+        "search" -> extensionHost.search(
+            call.argument<String>("sourceId") ?: throw IllegalArgumentException("Missing sourceId."),
+            call.argument<Int>("page") ?: 1,
+            call.argument<String>("query"),
+        )
+        "getDetails" -> extensionHost.getDetails(
+            call.argument<String>("sourceId") ?: throw IllegalArgumentException("Missing sourceId."),
+            call.argument<String>("mangaId") ?: throw IllegalArgumentException("Missing mangaId."),
+        )
+        "getChapters" -> extensionHost.getChapters(
+            call.argument<String>("sourceId") ?: throw IllegalArgumentException("Missing sourceId."),
+            call.argument<String>("mangaId") ?: throw IllegalArgumentException("Missing mangaId."),
+            call.argument<String>("language"),
+        )
+        "getPages" -> extensionHost.getPages(
+            call.argument<String>("sourceId") ?: throw IllegalArgumentException("Missing sourceId."),
+            call.argument<String>("chapterId") ?: throw IllegalArgumentException("Missing chapterId."),
+        )
         else -> throw NotImplementedError("Unknown extension operation: " + call.method)
     }
 
