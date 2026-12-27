@@ -107,13 +107,13 @@ jobs:
           if not root_build.exists():
               raise SystemExit("Flutter did not generate android/build.gradle.")
           root_text = root_build.read_text()
-          repo_block = re.search(r'(allprojects\\s*\\{\\s*repositories\\s*\\{)', root_text)
+          repo_block = re.search(r'(allprojects\s*\{\s*repositories\s*\{)', root_text)
           if repo_block:
               if "https://jitpack.io" not in root_text:
                   pos = repo_block.end()
-                  root_text = root_text[:pos] + "\\n        maven { url 'https://jitpack.io' }" + root_text[pos:]
+                  root_text = root_text[:pos] + "\n        maven { url 'https://jitpack.io' }" + root_text[pos:]
           elif "https://jitpack.io" not in root_text:
-              root_text += "\\n\\nallprojects {\\n    repositories {\\n        maven { url 'https://jitpack.io' }\\n    }\\n}\\n"
+              root_text += "\n\nallprojects {\n    repositories {\n        maven { url 'https://jitpack.io' }\n    }\n}\n"
           root_build.write_text(root_text)
           if "https://jitpack.io" not in root_build.read_text():
               raise SystemExit("JitPack repository was not configured in android/build.gradle.")
