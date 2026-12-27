@@ -33,6 +33,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
   List<DeclarativeSourceAdapter> _portableSources = const [];
   bool _loading = true, _showNsfw = false;
   String _query = '';
+  String _statusFilter = 'all';
   bool get _supportsApkInstall => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
@@ -140,7 +141,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
       builder: (context) => AlertDialog(
         title: const Text('Trust extension signing key?'),
         content: SelectableText(
-          'This trusts the signing certificate for ${extension.name}. Only proceed if you trust the repository and its publisher.\n\nSHA-256: $fingerprint\n\nTrust does not enable APK execution; the Mihon runtime bridge is still required.',
+          'This trusts the signing certificate for ${extension.name}. Only proceed if you trust the repository and its publisher.\n\nSHA-256: $fingerprint\n\nTrusting only approves this publisher's signing key. A compatible extension must also pass runtime loading before its sources become selectable.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
@@ -152,7 +153,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
     try {
       await _extensionRegistry.trustExtensionFingerprint(fingerprint);
       await _refreshInstalledExtensions();
-      _notice('Signing key trusted. Extension execution remains unavailable until the compatible runtime is implemented.');
+      _notice('Signing key trusted. Refresh the installed status to load compatible sources.');
     } catch (error) {
       _notice('Could not trust extension key: $error');
     }
@@ -208,9 +209,18 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
     final q = _query.trim().toLowerCase();
     return _stores.values.expand((s) => s.extensions).where((e) {
       if (!_showNsfw && e.contentWarning == KeiyoushiContentWarning.nsfw) return false;
-      return q.isEmpty || e.name.toLowerCase().contains(q) ||
+      final installed = _installedFor(e.packageName);
+      final isReady = installed?.status == 'enabled' && installed?.runtimeSupported == true;
+      final matchesStatus = switch (_statusFilter) {
+        'installed' => installed != null,
+        'not_installed' => installed == null,
+        'attention' => installed != null && !isReady,
+        _ => true,
+      };
+      final matchesQuery = q.isEmpty || e.name.toLowerCase().contains(q) ||
           e.packageName.toLowerCase().contains(q) ||
           e.sources.any((s) => s.name.toLowerCase().contains(q) || s.language.toLowerCase().contains(q));
+      return matchesStatus && matchesQuery;
     }).toList();
   }
 
@@ -282,6 +292,15 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
       Expanded(child: Text('${_extensions.length} extensions across ${_stores.length} repositories', style: TextStyle(color: muted, fontSize: 10))),
       FilterChip(label: const Text('Show NSFW'), selected: _showNsfw, onSelected: (v) => setState(() => _showNsfw = v), visualDensity: VisualDensity.compact),
     ])),
+    Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 8), child: Wrap(spacing: 6, runSpacing: 4, children: [
+      for (final entry in const [('all', 'All'), ('installed', 'Installed'), ('not_installed', 'Not installed'), ('attention', 'Needs attention')])
+        ChoiceChip(
+          label: Text(entry.$2),
+          selected: _statusFilter == entry.$1,
+          onSelected: (_) => setState(() => _statusFilter = entry.$1),
+          visualDensity: VisualDensity.compact,
+        ),
+    ])),
     _extensions.isEmpty
       ? Padding(padding: const EdgeInsets.symmetric(vertical: 36), child: Center(child: Text(_repositories.isEmpty ? 'Add a repository to browse extensions.' : 'No extensions loaded yet.', style: TextStyle(color: muted, fontSize: 12))))
       : ListView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(14, 4, 14, 24), itemCount: _extensions.length, itemBuilder: (context, i) {
@@ -291,8 +310,8 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
             title: Text(ext.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
             subtitle: Builder(builder: (context) {
               final installed = _installedFor(ext.packageName);
-              final state = installed == null ? 'Catalogue entry · not installed' : 'Installed · ' + installed.status;
-              return Text(ext.sources.length.toString() + ' sources · ' + ext.versionName + ' · ' + state + ' · ' + ext.packageName, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: installed == null ? muted : theme.colorScheme.tertiary, fontSize: 10));
+              final state = installed == null ? 'Not installed' : (installed.status == 'enabled' && installed.runtimeSupported ? 'Installed · ready to use' : 'Installed · needs attention');
+              return Text(ext.sources.length.toString() + ' sources · ' + ext.versionName + ' · ' + state + ' · ' + ext.packageName, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: installed == null ? muted : (installed.status == 'enabled' && installed.runtimeSupported ? theme.colorScheme.tertiary : theme.colorScheme.error), fontSize: 10));
             }),
             children: [Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Version ${ext.versionCode} · API ${ext.extensionLib}', style: TextStyle(color: accent, fontSize: 10)),
@@ -335,9 +354,9 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
               Builder(builder: (context) {
                 final installed = _installedFor(ext.packageName);
                 return Align(alignment: Alignment.centerLeft, child: Text(
-                  installed?.reason ?? (installed == null ? 'Repository entry found. Install this extension to make its package available on Android.' : 'Installed package status: ' + installed.status),
+                  installed?.reason ?? (installed == null ? 'Not installed. Install this extension to make its sources available on Android.' : (installed.status == 'enabled' && installed.runtimeSupported ? 'Installed and ready. Its catalogue sources can be selected from Explore.' : 'Installed, but it needs attention before its sources can be selected.')),
                   style: TextStyle(
-                    color: installed == null ? muted : installed.status == 'trusted'
+                    color: installed == null ? muted : installed.status == 'enabled' && installed.runtimeSupported
                         ? theme.colorScheme.tertiary : theme.colorScheme.error,
                     fontSize: 10,
                   ),
