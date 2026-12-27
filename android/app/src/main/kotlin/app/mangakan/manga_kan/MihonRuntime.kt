@@ -182,14 +182,15 @@ internal class MihonRuntime(
             }
         }
         if (isFactory && sourceObjects.isEmpty()) error("The declared SourceFactory returned no sources.")
-        if (sourceObjects.isEmpty()) error("The extension entry point returned no sources.")
+        val catalogueObjects = sourceObjects.filterIsInstance<CatalogueSource>()
+        if (catalogueObjects.isEmpty()) error("The extension did not expose any catalogue manga sources.")
 
         val language = extractLanguage(packageName)
         val extensionName = info.applicationInfo?.let {
             info.applicationInfo?.metaData?.getString("tachiyomix.name")
                 ?: runCatching { packageManager.getApplicationLabel(it).toString() }.getOrDefault(packageName)
         } ?: packageName
-        val loadedSources = sourceObjects.distinctBy { it.id }.map { source ->
+        val loadedSources = catalogueObjects.distinctBy { it.id }.map { source ->
             val id = "$packageName:${source.id}"
             LoadedSource(id, packageName, source, extensionName, language)
         }
@@ -348,7 +349,7 @@ internal class MihonRuntime(
         synchronized(this) {
             if (injektReady) return
             val application = context.applicationContext as Application
-            val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+            val json = Json { ignoreUnknownKeys = true }
             Injekt.importModule(object : InjektModule {
                 override fun InjektRegistrar.registerInjectables() {
                     addSingleton(application)
