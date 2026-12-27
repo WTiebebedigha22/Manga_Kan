@@ -1,4 +1,5 @@
 name: Manga_kan Android APK
+# Build generated Android settings with an explicit, verified JitPack dependency repository.
 
 on:
   workflow_dispatch:
