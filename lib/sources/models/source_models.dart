@@ -85,8 +85,23 @@ class SourcePage {
   final bool hasNextPage;
 }
 
+class ExtensionSourceDescriptor {
+  const ExtensionSourceDescriptor({required this.id, required this.name, required this.language, this.supportsLatest = true});
+  final String id;
+  final String name;
+  final String language;
+  final bool supportsLatest;
+
+  factory ExtensionSourceDescriptor.fromMap(Map<Object?, Object?> map) => ExtensionSourceDescriptor(
+    id: map['id']?.toString() ?? '',
+    name: map['name']?.toString() ?? 'Unknown source',
+    language: map['language']?.toString() ?? '',
+    supportsLatest: map['supportsLatest'] != false,
+  );
+}
+
 class ExtensionDescriptor {
-  const ExtensionDescriptor({required this.packageName, required this.name, required this.version, required this.status, this.language = '', this.signingFingerprint, this.reason, this.sourceIds = const [], this.extensionLibVersion, this.sourceClass, this.runtimeSupported = false});
+  const ExtensionDescriptor({required this.packageName, required this.name, required this.version, required this.status, this.language = '', this.signingFingerprint, this.reason, this.sourceIds = const [], this.sources = const [], this.extensionLibVersion, this.sourceClass, this.runtimeSupported = false});
   final String packageName;
   final String name;
   final String version;
