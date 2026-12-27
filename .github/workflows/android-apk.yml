@@ -178,8 +178,34 @@ jobs:
                   node = ET.Element("uses-permission")
                   node.set(android + "name", required)
                   root.insert(0, node)
+
+          application = root.find("application")
+          if application is None:
+              raise SystemExit("Android manifest is missing its application element.")
+          application_name = application.get(android + "name")
+          if application_name == "io.flutter.app.FlutterApplication" or not application_name:
+              application.set(android + "name", "${applicationName}")
+
+          embedding = next((
+              node for node in application.findall("meta-data")
+              if node.get(android + "name") == "flutterEmbedding"
+          ), None)
+          if embedding is None:
+              embedding = ET.SubElement(application, "meta-data")
+              embedding.set(android + "name", "flutterEmbedding")
+          embedding.set(android + "value", "2")
+
+          for node in list(application.findall("meta-data")):
+              if node.get(android + "name") == "io.flutter.app.android.SplashScreenUntilFirstFrame":
+                  application.remove(node)
+
           tree.write(manifest, encoding="utf-8", xml_declaration=True)
-          print(f"Verified {permission} and {query_permission} in {manifest}")
+          verified = ET.parse(manifest).getroot()
+          app = verified.find("application")
+          meta = next((n for n in app.findall("meta-data") if n.get(android + "name") == "flutterEmbedding"), None)
+          if app.get(android + "name") != "${applicationName}" or meta is None or meta.get(android + "value") != "2":
+              raise SystemExit("Android v2 embedding manifest verification failed.")
+          print(f"Verified internet/package visibility permissions and Flutter v2 embedding in {manifest}")
           PY
 
       - name: Resolve dependencies
