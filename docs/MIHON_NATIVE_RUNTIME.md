@@ -68,3 +68,54 @@ must not be presented as one.
 - Mihon loader: https://github.com/mihonapp/mihon/blob/main/app/src/main/java/eu/kanade/tachiyomi/extension/util/ExtensionLoader.kt
 - TachiyomiX extension API and host requirements: https://github.com/mihonapp/tachiyomix
 - Keiyoushi extension dependency notes: https://github.com/keiyoushi/extensions-source/blob/main/docs/libraries.md
+
+
+## Android loader foundation (PR #18)
+
+The first implementation slice adds `MihonExtensionClassLoader`, a per-APK
+child-first `DexClassLoader`. Android/framework, Kotlin, coroutine,
+serialization, OkHttp/Okio, Mihon API, and Injekt namespaces are delegated to
+the host class space so extension and host objects cannot accidentally acquire
+different class identities. Extension implementation classes and private
+bundled libraries are loaded from the extension APK.
+
+The loader is deliberately not wired into discovery yet. Delegation only works
+when the host actually supplies the delegated classes; it does not supply
+missing Mihon implementations or register Injekt bindings by itself. Loading
+extensions before those services exist would turn a visible-but-unavailable
+extension into a crash-prone partially loaded extension.
+
+## Dependency and ABI constraints
+
+TachiyomiX documents itself as a stub-only `compileOnly` API and explicitly
+requires host implementations. Its current 1.7 documentation lists Kotlin
+2.4.21, coroutines 1.11.0, kotlinx serialization 1.13.0, OkHttp 5.5.1,
+jsoup 1.24.1, and the Mihon Injekt fork at revision `91edab2317`. Those are
+not automatically safe to mix with the app's current Flutter/Android
+dependency graph. The runtime must pin a tested 1.6 ABI dependency matrix
+rather than importing the latest 1.7 stack wholesale.
+
+The official Mihon `source-api` module also depends on Mihon's core networking
+and common modules, Injekt, RxJava, jsoup, AndroidX preferences, and Compose
+runtime. It is therefore not a standalone API artifact that can simply be
+added to the generated Flutter app. The host implementation must either port
+the needed API/runtime surface with its transitive dependencies or adopt a
+maintained integration that supplies those services.
+
+## Activation gate
+
+Do not set `runtimeSupported=true` or expose APK sources until all of these
+are implemented and verified:
+
+- exact package/signature revalidation at load time (including package update
+  and trust revocation);
+- host implementations for API 1.4 and 1.6 contracts and Injekt bindings;
+- source and factory entry-point loading;
+- source-scoped HTTP client/cookie/header handling;
+- actual source operations and Flutter model mapping;
+- fixture APK tests for both API versions and factory-based extensions;
+- failure isolation for constructor, linkage, network, timeout, and parsing
+  failures.
+
+A class successfully loaded by DexClassLoader is not proof that it can execute
+a source method successfully.
