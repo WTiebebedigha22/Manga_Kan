@@ -119,7 +119,7 @@ internal class MihonRuntime(
                 ?: metadata?.get("tachiyomi.extension-lib")?.toString()
                 ?: inferApiVersion(info.versionName)
             val language = extractLanguage(info.packageName)
-            val label = metadata.getString("tachiyomix.name")
+            val label = metadata?.getString("tachiyomix.name")
                 ?: runCatching { packageManager.getApplicationLabel(info.applicationInfo!!).toString() }.getOrDefault(info.packageName)
             val versionCode = longVersionCode(info)
             val loaded = if (trusted && entryPoint != null && isSupportedApi(apiVersion)) {
