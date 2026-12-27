@@ -141,7 +141,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
       builder: (context) => AlertDialog(
         title: const Text('Trust extension signing key?'),
         content: SelectableText(
-          'This trusts the signing certificate for ${extension.name}. Only proceed if you trust the repository and its publisher.\n\nSHA-256: $fingerprint\n\nTrusting only approves this publisher's signing key. A compatible extension must also pass runtime loading before its sources become selectable.',
+          "This trusts the signing certificate for ${extension.name}. Only proceed if you trust the repository and its publisher.\n\nSHA-256: $fingerprint\n\nTrusting only approves this publisher's signing key. A compatible extension must also pass runtime loading before its sources become selectable.",
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
