@@ -131,7 +131,7 @@ internal class MihonRuntime(
                 "signingFingerprint" to fingerprint,
                 "reason" to reason,
                 "sourceIds" to extensionSources.map { it.id },
-                "sources" to extensionSources.map { mapOf("id" to it.id, "name" to it.source.name, "language" to it.source.lang.ifBlank { it.language }) },
+                "sources" to extensionSources.map { mapOf("id" to it.id, "name" to it.source.name, "language" to it.source.lang.ifBlank { it.language }, "supportsLatest" to (it.source as? CatalogueSource)?.supportsLatest) },
                 "extensionLibVersion" to apiVersion,
                 "sourceClass" to className,
                 "sourceFactory" to factoryName,
