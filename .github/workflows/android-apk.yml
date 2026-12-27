@@ -59,17 +59,50 @@ jobs:
           from pathlib import Path
           import re
 
-          settings = Path("android/settings.gradle.kts")
+          settings_candidates = [
+              Path("android/settings.gradle.kts"),
+              Path("android/settings.gradle"),
+          ]
+          settings = next((path for path in settings_candidates if path.exists()), None)
+          if settings is None:
+              raise SystemExit("Flutter did not generate an Android Gradle settings file.")
           s = settings.read_text()
-          s = re.sub(r'(id\(["\']com\.android\.application["\']\)\s+version\s+["\'])[^"\']+(["\'])', r'\g<1>9.1.1\2', s)
-          s = re.sub(r'(id\(["\']org\.jetbrains\.kotlin\.android["\']\)\s+version\s+["\'])[^"\']+(["\'])', r'\g<1>2.4.0\2', s)
-          if "org.jetbrains.kotlin.plugin.serialization" not in s:
-              s = s.replace("plugins {", 'plugins {\n    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.0" apply false', 1)
-          marker = re.search(r'(dependencyResolutionManagement\s*\{[\s\S]*?repositories\s*\{)', s)
-          if marker and "https://www.jitpack.io" not in s:
-              pos = marker.end()
-              s = s[:pos] + '\n        maven(url = "https://www.jitpack.io")' + s[pos:]
+
+          # Keep the generated Android/Kotlin plugin versions aligned with the
+          # native Mihon runtime toolchain.
+          if settings.suffix == ".kts":
+              s = re.sub(r'(id\\(["\\']com\\.android\\.application["\\']\\)\\s+version\\s+["\\'])[^"\\']+(["\\'])', r'\\g<1>9.1.1\\2', s)
+              s = re.sub(r'(id\\(["\\']org\\.jetbrains\\.kotlin\\.android["\\']\\)\\s+version\\s+["\\'])[^"\\']+(["\\'])', r'\\g<1>2.4.0\\2', s)
+              if "org.jetbrains.kotlin.plugin.serialization" not in s:
+                  s = s.replace("plugins {", 'plugins {\\n    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.0" apply false', 1)
+              repo_line = '        maven { url = uri("https://jitpack.io") }'
+              marker = re.search(r'(dependencyResolutionManagement\\s*\\{[\\s\\S]*?repositories\\s*\\{)', s)
+              if "https://jitpack.io" not in s:
+                  if marker:
+                      pos = marker.end()
+                      s = s[:pos] + "\\n" + repo_line + s[pos:]
+                  else:
+                      s += '\\n\\ndependencyResolutionManagement {\\n    repositories {\\n        google()\\n        mavenCentral()\\n' + repo_line + '\\n    }\\n}\\n'
+          else:
+              s = re.sub(r'(id\\s+["\\']com\\.android\\.application["\\']\\s+version\\s+["\\'])[^"\\']+(["\\'])', r'\\g<1>9.1.1\\2', s)
+              s = re.sub(r'(id\\s+["\\']org\\.jetbrains\\.kotlin\\.android["\\']\\s+version\\s+["\\'])[^"\\']+(["\\'])', r'\\g<1>2.4.0\\2', s)
+              repo_line = "            maven { url 'https://jitpack.io' }"
+              marker = re.search(r'(dependencyResolutionManagement\\s*\\{[\\s\\S]*?repositories\\s*\\{)', s)
+              if "https://jitpack.io" not in s:
+                  if marker:
+                      pos = marker.end()
+                      s = s[:pos] + "\\n" + repo_line + s[pos:]
+                  else:
+                      s += "\\n\\ndependencyResolutionManagement {\\n    repositories {\\n        google()\\n        mavenCentral()\\n" + repo_line + "\\n    }\\n}\\n"
+
+          if "https://jitpack.io" not in s:
+              raise SystemExit(f"JitPack repository was not configured in {settings}.")
           settings.write_text(s)
+          print(f"Verified JitPack repository in {settings}:")
+          for line in s.splitlines():
+              if "jitpack.io" in line:
+                  print(line.strip())
+
 
           app = Path("android/app/build.gradle.kts")
           a = app.read_text()
