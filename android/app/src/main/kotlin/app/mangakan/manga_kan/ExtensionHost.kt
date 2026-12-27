@@ -49,7 +49,7 @@ class ExtensionHost(private val context: Context) {
             ?: metadata?.get("tachiyomi.extension-lib")?.toString()
         val fingerprint = signingFingerprint(info)
         val trusted = fingerprint != null && isTrusted(fingerprint)
-        val apiSupported = apiVersion?.toDoubleOrNull() == 1.6
+        val apiSupported = apiVersion?.toDoubleOrNull() in setOf(1.4, 1.6)
         // Trust is separate from runtime compatibility. A trusted signature
         // must not be reported as untrusted just because the Mihon bridge is absent.
         val status = when {
@@ -61,8 +61,8 @@ class ExtensionHost(private val context: Context) {
             fingerprint == null -> "The package has no verifiable signing certificate."
             !trusted -> "Signing key has not been explicitly trusted. Review the repository fingerprint before trusting it."
             className.isNullOrBlank() -> "Signing key trusted. The extension manifest does not declare a source class."
-            !apiSupported -> "Signing key trusted. Unsupported or missing extension API version: " + (apiVersion ?: "unknown") + "."
-            else -> "Signing key trusted. The compatible Mihon runtime implementation is not bundled; this APK is not executable yet."
+            !apiSupported -> "Signing key trusted, but extension API version " + (apiVersion ?: "unknown") + " is unsupported. Supported versions: 1.4 and 1.6."
+            else -> "Signing key trusted and extension API version is supported. The Mihon runtime bridge is not bundled yet; source execution is unavailable."
         }
         val label = packageManager.getApplicationLabel(appInfo).toString()
         @Suppress("DEPRECATION")
@@ -76,6 +76,9 @@ class ExtensionHost(private val context: Context) {
             "signingFingerprint" to fingerprint,
             "reason" to reason,
             "sourceIds" to emptyList<String>(),
+            "extensionLibVersion" to apiVersion,
+            "sourceClass" to className,
+            "runtimeSupported" to false,
         )
     }
 
