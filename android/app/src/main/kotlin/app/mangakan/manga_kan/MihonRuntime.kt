@@ -64,6 +64,8 @@ internal class MihonRuntime(
         val versionCode: Long,
         val sources: List<LoadedSource>,
         val classLoader: ClassLoader,
+        val apkLastModified: Long,
+        val apkLength: Long,
     )
 
     private val packageManager = context.packageManager
@@ -99,9 +101,11 @@ internal class MihonRuntime(
         }
         val results = installed.mapNotNull { info ->
             val metadata = info.applicationInfo?.metaData ?: return@mapNotNull null
-            if (info.reqFeatures.orEmpty().none { it.name == FEATURE }) return@mapNotNull null
             val className = metadata.getString(META_CLASS)
             val factoryName = metadata.getString(META_FACTORY)
+            // Some compatible extensions omit the legacy uses-feature declaration.
+            // Their Tachiyomi entry-point metadata is the authoritative identifier.
+            if (info.reqFeatures.orEmpty().none { it.name == FEATURE } && className.isNullOrBlank() && factoryName.isNullOrBlank()) return@mapNotNull null
             val entryPoint = className?.takeIf(String::isNotBlank)
                 ?: factoryName?.takeIf(String::isNotBlank)
             val fingerprint = signingFingerprint(info)
@@ -157,16 +161,21 @@ internal class MihonRuntime(
     ): LoadedExtension {
         val packageName = info.packageName
         val current = extensions[packageName]
-        if (current != null && current.fingerprint == fingerprint && current.versionCode == versionCode) {
+        val appInfo = info.applicationInfo ?: error("Extension has no ApplicationInfo.")
+        val apkPath = appInfo.sourceDir ?: error("Extension APK path is unavailable.")
+        val apkFile = java.io.File(apkPath)
+        val apkLastModified = apkFile.lastModified()
+        val apkLength = apkFile.length()
+        if (current != null && current.fingerprint == fingerprint && current.versionCode == versionCode &&
+            current.apkLastModified == apkLastModified && current.apkLength == apkLength) {
             return current
         }
 
-        // A package update or signing-key change invalidates every old source reference.
+        // Reinstalling the same version can replace the APK without changing its versionCode.
+        // Compare the APK file metadata as well so stale DEX classloaders are invalidated.
         current?.sources?.forEach { sources.remove(it.id) }
         extensions.remove(packageName)
 
-        val appInfo = info.applicationInfo ?: error("Extension has no ApplicationInfo.")
-        val apkPath = appInfo.sourceDir ?: error("Extension APK path is unavailable.")
         val optimized = context.codeCacheDir.resolve("mihon").resolve(packageName).apply { mkdirs() }
         val loader = MihonExtensionClassLoader(
             apkPath = apkPath,
@@ -200,7 +209,7 @@ internal class MihonRuntime(
             val id = "$packageName:${source.id}"
             LoadedSource(id, packageName, source, extensionName, language)
         }
-        val loaded = LoadedExtension(fingerprint, versionCode, loadedSources, loader)
+        val loaded = LoadedExtension(fingerprint, versionCode, loadedSources, loader, apkLastModified, apkLength)
         extensions[packageName] = loaded
         loadedSources.forEach { sources[it.id] = it }
         Log.i(TAG, "Loaded ${loadedSources.size} source(s) from $packageName")
