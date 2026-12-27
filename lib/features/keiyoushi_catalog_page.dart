@@ -343,6 +343,19 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                   ),
                 ));
               }),
+              Builder(builder: (context) {
+                final installed = _installedFor(ext.packageName);
+                if (installed == null) return const SizedBox.shrink();
+                final api = installed.extensionLibVersion ?? 'unknown';
+                final sourceClass = installed.sourceClass;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Text(
+                    'API: $api · Source class: ${sourceClass?.isNotEmpty == true ? sourceClass : 'missing'} · Runtime: ${installed.runtimeSupported ? 'available' : 'not available'}',
+                    style: TextStyle(color: muted, fontSize: 9),
+                  ),
+                );
+              }),
             ]))],
           ));
         }),
