@@ -15,9 +15,8 @@ import java.security.MessageDigest
 import java.util.Locale
 
 /**
- * Package discovery, certificate verification and user-mediated installation.
- * This is not yet the Mihon execution runtime: compile-only extension API stubs
- * are not a substitute for the runtime implementations supplied by Mihon.
+ * Package discovery, signing-key trust and user-mediated APK installation.
+ * Native source execution is delegated to MihonRuntime.
  */
 class ExtensionHost(private val context: Context) {
     private val preferences = context.getSharedPreferences("manga_kan_extension_trust", Context.MODE_PRIVATE)
@@ -34,64 +33,12 @@ class ExtensionHost(private val context: Context) {
     fun getChapters(sourceId: String, mangaId: String, language: String?) = mihonRuntime.chapters(sourceId, mangaId, language)
     fun getPages(sourceId: String, chapterId: String) = mihonRuntime.pages(sourceId, chapterId)
 
-    private fun toExtensionDescriptor(info: PackageInfo): Map<String, Any?>? {
-        val appInfo = info.applicationInfo ?: return null
-        if (info.reqFeatures.orEmpty().none { it.name == "tachiyomi.extension" }) return null
-        val metadata = appInfo.metaData
-        val className = metadata?.getString("tachiyomi.extension.class")
-        val factoryName = metadata?.getString("tachiyomi.extension.factory")
-        val declaredEntryPoint = className?.takeIf { it.isNotBlank() }
-            ?: factoryName?.takeIf { it.isNotBlank() }
-        val apiVersion = metadata?.get("tachiyomix.extensionLib")?.toString()
-            ?: metadata?.get("tachiyomi.extension-lib")?.toString()
-        val fingerprint = signingFingerprint(info)
-        val trusted = fingerprint != null && isTrusted(fingerprint)
-        val apiSupported = apiVersion?.toDoubleOrNull()?.let { it == 1.4 || it == 1.6 } == true
-        // Trust is separate from runtime compatibility. A trusted signature
-        // must not be reported as untrusted just because the Mihon bridge is absent.
-        val status = when {
-            fingerprint == null -> "untrusted"
-            !trusted -> "untrusted"
-            else -> "trusted"
-        }
-        val reason = when {
-            fingerprint == null -> "The package has no verifiable signing certificate."
-            !trusted -> "Signing key has not been explicitly trusted. Review the repository fingerprint before trusting it."
-            declaredEntryPoint == null -> "Signing key trusted. The extension manifest does not declare a source class or factory."
-            !apiSupported -> "Signing key trusted, but extension API version " + (apiVersion ?: "unknown") + " is unsupported. Supported versions: 1.4 and 1.6."
-            else -> "Signing key trusted and extension API version is supported. The Mihon runtime bridge is not bundled yet; source execution is unavailable."
-        }
-        val label = packageManager.getApplicationLabel(appInfo).toString()
-        @Suppress("DEPRECATION")
-        val version = info.versionName ?: ""
-        return mapOf(
-            "packageName" to info.packageName,
-            "name" to (metadata?.getString("tachiyomix.name") ?: label),
-            "version" to version,
-            "status" to status,
-            "language" to "",
-            "signingFingerprint" to fingerprint,
-            "reason" to reason,
-            "sourceIds" to emptyList<String>(),
-            "extensionLibVersion" to apiVersion,
-            "sourceClass" to className,
-            "sourceFactory" to factoryName,
-            "declaredEntryPoint" to declaredEntryPoint,
-            "runtimeSupported" to false,
-        )
-    }
-
     fun trustFingerprint(value: String) {
         val normalized = normalizeFingerprint(value)
         require(normalized.length == 64) { "Signing fingerprint must be a SHA-256 hex digest." }
         val trusted = preferences.getStringSet("trusted_fingerprints", emptySet()).orEmpty().toMutableSet()
         trusted.add(normalized)
         preferences.edit().putStringSet("trusted_fingerprints", trusted).apply()
-    }
-
-    private fun isTrusted(fingerprint: String): Boolean {
-        val trusted = preferences.getStringSet("trusted_fingerprints", emptySet()).orEmpty()
-        return trusted.any { normalizeFingerprint(it) == normalizeFingerprint(fingerprint) }
     }
 
     fun downloadVerifyAndPromptInstall(rawUrl: String, expectedPackage: String, expectedFingerprint: String): Map<String, Any?> {
