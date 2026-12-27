@@ -97,6 +97,14 @@ jobs:
                   a = a.replace("dependencies {", block, 1)
               else:
                   a += "\n" + block + "}\n"
+          if "-Xjvm-default=all-compatibility" not in a:
+              a += """
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              compilerOptions {
+                  freeCompilerArgs.add("-Xjvm-default=all-compatibility")
+              }
+          }
+          """
           app.write_text(a)
 
           proguard = Path("android/app/proguard-rules.pro")
