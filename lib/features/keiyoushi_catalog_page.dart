@@ -129,6 +129,35 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
     }
   }
 
+  Future<void> _trustInstalledExtension(ExtensionDescriptor extension) async {
+    final fingerprint = extension.signingFingerprint?.trim() ?? '';
+    if (fingerprint.isEmpty) {
+      _notice('Cannot trust this package: no verifiable signing fingerprint was found.');
+      return;
+    }
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Trust extension signing key?'),
+        content: SelectableText(
+          'This trusts the signing certificate for ${extension.name}. Only proceed if you trust the repository and its publisher.\n\nSHA-256: $fingerprint\n\nTrust does not enable APK execution; the Mihon runtime bridge is still required.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Trust key')),
+        ],
+      ),
+    );
+    if (approved != true) return;
+    try {
+      await _extensionRegistry.trustExtensionFingerprint(fingerprint);
+      await _refreshInstalledExtensions();
+      _notice('Signing key trusted. Extension execution remains unavailable until the compatible runtime is implemented.');
+    } catch (error) {
+      _notice('Could not trust extension key: $error');
+    }
+  }
+
   ExtensionDescriptor? _installedFor(String packageName) {
     for (final item in _installedExtensions) {
       if (item.packageName == packageName) return item;
@@ -290,6 +319,12 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                       icon: const Icon(Icons.refresh_rounded, size: 16),
                       label: const Text('Refresh installed status'),
                     ),
+                  if (installed?.status == 'untrusted' && (installed?.signingFingerprint?.isNotEmpty ?? false))
+                    FilledButton.tonalIcon(
+                      onPressed: () => _trustInstalledExtension(installed!),
+                      icon: const Icon(Icons.verified_user_outlined, size: 16),
+                      label: const Text('Trust signing key'),
+                    ),
                   if (installed == null && !_supportsApkInstall)
                     Text('APK extensions are Android-only. Use a portable source package to install this source on iOS.', style: TextStyle(color: muted, fontSize: 10)),
                   if (!canInstall && installed == null && _supportsApkInstall)
@@ -301,7 +336,11 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                 final installed = _installedFor(ext.packageName);
                 return Align(alignment: Alignment.centerLeft, child: Text(
                   installed?.reason ?? (installed == null ? 'Repository entry found. Install this extension to make its package available on Android.' : 'Installed package status: ' + installed.status),
-                  style: TextStyle(color: installed == null ? muted : theme.colorScheme.error, fontSize: 10),
+                  style: TextStyle(
+                    color: installed == null ? muted : installed.status == 'trusted'
+                        ? theme.colorScheme.tertiary : theme.colorScheme.error,
+                    fontSize: 10,
+                  ),
                 ));
               }),
             ]))],
