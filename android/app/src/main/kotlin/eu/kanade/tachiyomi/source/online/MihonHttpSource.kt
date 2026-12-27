@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.util.asJsoup
 import java.net.URI
 import java.net.URISyntaxException
 import java.security.MessageDigest
+import kotlinx.coroutines.runBlocking
 import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -422,6 +423,20 @@ abstract class HttpSource : CatalogueSource {
     protected abstract fun imageUrlParse(response: Response): String
 
     private fun tagRequest(request: Request): Request = request
+
+    /**
+     * Executes the legacy RxJava request/parse pipeline for extensions compiled against
+     * the pre-suspending source API. The request is made on subscription, and the response
+     * is always closed after parsing.
+     */
+    private fun <T> legacyFetch(
+        request: () -> Request,
+        parser: (Response) -> T,
+    ): Observable<T> = Observable.fromCallable {
+        runBlocking {
+            client.newCall(tagRequest(request())).awaitSuccess().use(parser)
+        }
+    }
 
     private fun <T> sourceObservable(block: () -> T): Observable<T> = Observable.fromCallable(block)
 
