@@ -24,24 +24,8 @@ class ExtensionHost(private val context: Context) {
     private val packageManager = context.packageManager
     private val mihonRuntime = MihonRuntime(context, preferences)
 
-    fun getInstalledExtensions(): List<Map<String, Any?>> {
-        val signatureFlags = if (Build.VERSION.SDK_INT >= 28) {
-            PackageManager.GET_SIGNING_CERTIFICATES
-        } else {
-            @Suppress("DEPRECATION")
-            PackageManager.GET_SIGNATURES
-        }
-        val packageFlags = PackageManager.GET_META_DATA or PackageManager.GET_CONFIGURATIONS or signatureFlags
-        val packages = if (Build.VERSION.SDK_INT >= 33) {
-            packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(packageFlags.toLong()))
-        } else {
-            @Suppress("DEPRECATION")
-            packageManager.getInstalledPackages(packageFlags)
-        }
-        // Load only explicitly trusted APKs. The runtime re-checks each package
-        // certificate and version before every source operation.
-        return mihonRuntime.installedExtensions()
-    }
+    fun getInstalledExtensions(): List<Map<String, Any?>> =
+        mihonRuntime.installedExtensions()
 
     fun getPopular(sourceId: String, page: Int) = mihonRuntime.popular(sourceId, page)
     fun getLatest(sourceId: String, page: Int) = mihonRuntime.latest(sourceId, page)
