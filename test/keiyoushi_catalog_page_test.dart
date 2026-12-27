@@ -52,6 +52,11 @@ void main() {
     expect(find.text('1 added'), findsOneWidget);
     expect(requestedUrl,
       'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json');
+    await tester.scrollUntilVisible(
+      find.text('MANGA Plus by SHUEISHA'),
+      250,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('MANGA Plus by SHUEISHA'), findsOneWidget);
   });
 
