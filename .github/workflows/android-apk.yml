@@ -71,29 +71,29 @@ jobs:
           # Keep the generated Android/Kotlin plugin versions aligned with the
           # native Mihon runtime toolchain.
           if settings.suffix == ".kts":
-              s = re.sub(r'(id\\(["\\']com\\.android\\.application["\\']\\)\\s+version\\s+["\\'])[^"\\']+(["\\'])', r'\\g<1>9.1.1\\2', s)
-              s = re.sub(r'(id\\(["\\']org\\.jetbrains\\.kotlin\\.android["\\']\\)\\s+version\\s+["\\'])[^"\\']+(["\\'])', r'\\g<1>2.4.0\\2', s)
+              s = re.sub(r'(id\(["\']com\.android\.application["\']\)\s+version\s+["\'])[^"\']+(["\'])', r'\g<1>9.1.1\2', s)
+              s = re.sub(r'(id\(["\']org\.jetbrains\.kotlin\.android["\']\)\s+version\s+["\'])[^"\']+(["\'])', r'\g<1>2.4.0\2', s)
               if "org.jetbrains.kotlin.plugin.serialization" not in s:
-                  s = s.replace("plugins {", 'plugins {\\n    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.0" apply false', 1)
+                  s = s.replace("plugins {", 'plugins {\n    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.0" apply false', 1)
               repo_line = '        maven { url = uri("https://jitpack.io") }'
-              marker = re.search(r'(dependencyResolutionManagement\\s*\\{[\\s\\S]*?repositories\\s*\\{)', s)
+              marker = re.search(r'(dependencyResolutionManagement\s*\{[\s\S]*?repositories\s*\{)', s)
               if "https://jitpack.io" not in s:
                   if marker:
                       pos = marker.end()
-                      s = s[:pos] + "\\n" + repo_line + s[pos:]
+                      s = s[:pos] + "\n" + repo_line + s[pos:]
                   else:
-                      s += '\\n\\ndependencyResolutionManagement {\\n    repositories {\\n        google()\\n        mavenCentral()\\n' + repo_line + '\\n    }\\n}\\n'
+                      s += '\n\ndependencyResolutionManagement {\n    repositories {\n        google()\n        mavenCentral()\n' + repo_line + '\n    }\n}\n'
           else:
-              s = re.sub(r'(id\\s+["\\']com\\.android\\.application["\\']\\s+version\\s+["\\'])[^"\\']+(["\\'])', r'\\g<1>9.1.1\\2', s)
-              s = re.sub(r'(id\\s+["\\']org\\.jetbrains\\.kotlin\\.android["\\']\\s+version\\s+["\\'])[^"\\']+(["\\'])', r'\\g<1>2.4.0\\2', s)
+              s = re.sub(r'(id\s+["\']com\.android\.application["\']\s+version\s+["\'])[^"\']+(["\'])', r'\g<1>9.1.1\2', s)
+              s = re.sub(r'(id\s+["\']org\.jetbrains\.kotlin\.android["\']\s+version\s+["\'])[^"\']+(["\'])', r'\g<1>2.4.0\2', s)
               repo_line = "            maven { url 'https://jitpack.io' }"
-              marker = re.search(r'(dependencyResolutionManagement\\s*\\{[\\s\\S]*?repositories\\s*\\{)', s)
+              marker = re.search(r'(dependencyResolutionManagement\s*\{[\s\S]*?repositories\s*\{)', s)
               if "https://jitpack.io" not in s:
                   if marker:
                       pos = marker.end()
-                      s = s[:pos] + "\\n" + repo_line + s[pos:]
+                      s = s[:pos] + "\n" + repo_line + s[pos:]
                   else:
-                      s += "\\n\\ndependencyResolutionManagement {\\n    repositories {\\n        google()\\n        mavenCentral()\\n" + repo_line + "\\n    }\\n}\\n"
+                      s += "\n\ndependencyResolutionManagement {\n    repositories {\n        google()\n        mavenCentral()\n" + repo_line + "\n    }\n}\n"
 
           if "https://jitpack.io" not in s:
               raise SystemExit(f"JitPack repository was not configured in {settings}.")
