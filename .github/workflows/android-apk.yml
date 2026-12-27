@@ -25,7 +25,8 @@ permissions:
 
 concurrency:
   group: manga-kan-android-apk-${{ github.ref }}
-  cancel-in-progress: true
+  # Never discard a release APK build just because the PR receives another commit.
+  cancel-in-progress: false
 
 jobs:
   build-apk:
