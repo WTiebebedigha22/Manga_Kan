@@ -67,7 +67,9 @@ internal class MihonExtensionClassLoader(
             "androidx.preference.",
             "okhttp3.",
             "okio.",
-            "eu.kanade.tachiyomi.",
+            "eu.kanade.tachiyomi.source.",
+            "eu.kanade.tachiyomi.network.",
+            "eu.kanade.tachiyomi.util.",
             "uy.kohesive.injekt.",
         )
 
