@@ -111,6 +111,7 @@ class ExtensionDescriptor {
   final String? signingFingerprint;
   final String? reason;
   final List<String> sourceIds;
+  final List<ExtensionSourceDescriptor> sources;
   final String? extensionLibVersion;
   final String? sourceClass;
   final bool runtimeSupported;
@@ -124,6 +125,7 @@ class ExtensionDescriptor {
     signingFingerprint: map['signingFingerprint']?.toString(),
     reason: map['reason']?.toString(),
     sourceIds: (map['sourceIds'] as List<Object?>? ?? const []).map((v) => v.toString()).toList(growable: false),
+    sources: (map['sources'] as List<Object?>? ?? const []).whereType<Map>().map((v) => ExtensionSourceDescriptor.fromMap(v.cast<Object?, Object?>())).toList(growable: false),
     extensionLibVersion: map['extensionLibVersion']?.toString(),
     sourceClass: map['sourceClass']?.toString(),
     runtimeSupported: map['runtimeSupported'] == true,
