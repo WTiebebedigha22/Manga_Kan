@@ -163,6 +163,10 @@ jobs:
           from pathlib import Path
           import xml.etree.ElementTree as ET
 
+          # Keep the literal android: prefix: Flutter tooling reads these
+          # attributes by their qualified names (android:name/value).
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           tree = ET.parse(manifest)
           root = tree.getroot()
