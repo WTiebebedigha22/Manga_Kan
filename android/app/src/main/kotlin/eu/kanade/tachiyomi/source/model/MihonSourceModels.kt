@@ -7,7 +7,7 @@ import eu.kanade.tachiyomi.network.ProgressListener
 import java.io.Serializable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.Serializable
+import kotlinx.serialization.Serializable as KSerializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonObject
 
@@ -85,7 +85,7 @@ data class MangasPage(val mangas: List<SManga>, val hasNextPage: Boolean)
  * Includes [uri] and [ProgressListener] for binary compatibility with extensions.
  * Also carries the Tsundoku novel additions: [text], [statusFlow] and [progressFlow].
  */
-@Serializable
+@KSerializable
 open class Page @JvmOverloads constructor(
     var index: Int,
     var url: String = "",
