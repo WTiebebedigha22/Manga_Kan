@@ -23,7 +23,10 @@ class NativeSourceHubPage extends StatefulWidget {
 }
 
 class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
+  static const _selectedSourcesKey = 'manga_kan.selected_source_ids';
   String _languageCode = 'en';
+  String _languageFilter = 'all';
+  Set<String> _selectedSourceIds = <String>{};
   late MangaDexSource _source = MangaDexSource(languageCode: _languageCode);
   late SourceRegistry _sourceRegistry = SourceRegistry(adapters: [MangaDexSourceAdapter(source: _source)]);
   final TextEditingController _search = TextEditingController();
@@ -191,9 +194,59 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
       // Native Dart sources remain usable if Android extension discovery fails.
     }
     await _sourceRegistry.restoreDefaultSource();
+    final prefs = await SharedPreferences.getInstance();
+    final savedSources = prefs.getStringList(_selectedSourcesKey);
+    final availableIds = _sourceRegistry.enabled.map((source) => source.id).toSet();
+    _selectedSourceIds = savedSources == null
+        ? availableIds
+        : savedSources.toSet().intersection(availableIds);
+    if (_selectedSourceIds.isEmpty && savedSources == null && _sourceRegistry.defaultSourceId != null) {
+      _selectedSourceIds.add(_sourceRegistry.defaultSourceId!);
+    }
     if (!mounted) return;
     setState(() {});
     await Future.wait([_loadPopular(), _loadLatest()]);
+  }
+
+  Set<String> get _effectiveSourceIds => _sourceRegistry.enabled
+      .where((source) => _selectedSourceIds.contains(source.id) &&
+          (_languageFilter == 'all' || source.language.toLowerCase() == _languageFilter))
+      .map((source) => source.id).toSet();
+
+  Future<void> _showSourceSelection() async {
+    final selected = Set<String>.from(_selectedSourceIds);
+    await showDialog<void>(context: context, builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setDialogState) => AlertDialog(
+        backgroundColor: _panel,
+        title: const Text('Choose manga sources'),
+        content: SizedBox(width: 420, child: ListView(shrinkWrap: true, children: [
+          if (_sourceRegistry.enabled.isEmpty)
+            const Text('No executable sources are available yet. Install a supported source or source package first.'),
+          ..._sourceRegistry.enabled.map((source) => CheckboxListTile(
+            value: selected.contains(source.id), dense: true, activeColor: _accent,
+            title: Text(source.name), subtitle: Text('${source.language} · ${source.id}', style: const TextStyle(color: _muted, fontSize: 10)),
+            onChanged: (value) => setDialogState(() { if (value == true) { selected.add(source.id); } else { selected.remove(source.id); } }),
+          )),
+        ])),
+        actions: [
+          TextButton(onPressed: () => setDialogState(() => selected.addAll(_sourceRegistry.enabled.map((s) => s.id))), child: const Text('Select all')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(onPressed: () async {
+            setState(() => _selectedSourceIds = selected);
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setStringList(_selectedSourcesKey, selected.toList());
+            if (dialogContext.mounted) Navigator.pop(dialogContext);
+            await _reloadSelectedSources();
+          }, child: const Text('Apply')),
+        ],
+      ),
+    ));
+  }
+
+  Future<void> _reloadSelectedSources() async {
+    setState(() { _popular = []; _latest = []; _results = []; _error = null; _latestError = null; _searchError = null; _loading = true; _latestLoading = true; });
+    await Future.wait([_loadPopular(), _loadLatest()]);
+    if (_search.text.trim().isNotEmpty) await _searchManga(_search.text);
   }
 
   Future<void> _selectDefaultSource(String? sourceId) async {
@@ -228,7 +281,9 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   Future<void> _loadPopular() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final result = await _sourceRegistry.popularDefault();
+      final ids = _effectiveSourceIds;
+      if (ids.isEmpty) throw StateError('Select at least one source that matches the chosen language.');
+      final result = await _sourceRegistry.popularAll(sourceIds: ids);
       if (!mounted) return;
       setState(() {
         _popular = result.items.map(_toDirectManga).toList(growable: false);
@@ -242,7 +297,9 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
 
   Future<void> _loadLatest() async {
     try {
-      final result = await _sourceRegistry.latestDefault();
+      final ids = _effectiveSourceIds;
+      if (ids.isEmpty) throw StateError('Select at least one source that matches the chosen language.');
+      final result = await _sourceRegistry.latestAll(sourceIds: ids);
       if (mounted) setState(() {
         _latest = result.items.map(_toDirectManga).toList(growable: false);
         _latestError = result.items.isEmpty ? 'No recent manga returned by the selected source.' : null;
@@ -260,7 +317,9 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     }
     setState(() { _searching = true; _searchError = null; });
     try {
-      final result = await _sourceRegistry.searchDefault(query);
+      final ids = _effectiveSourceIds;
+      if (ids.isEmpty) throw StateError('Select at least one source that matches the chosen language.');
+      final result = await _sourceRegistry.searchAll(query, sourceIds: ids);
       if (mounted) setState(() {
         _results = result.items.map(_toDirectManga).toList(growable: false);
         _searchError = result.items.isEmpty ? 'No results from the selected source.' : null;
@@ -307,51 +366,33 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
                 icon: const Icon(Icons.notifications_active_outlined, color: _accent),
               ),
             ]);
+            final languages = _sourceRegistry.enabled.map((source) => source.language.trim().toLowerCase()).where((value) => value.isNotEmpty).toSet().toList()..sort();
             final selectors = Wrap(
-              spacing: 12,
+              spacing: 10,
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                if (_sourceRegistry.enabled.isNotEmpty)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: compact ? constraints.maxWidth - 36 : 220),
-                    child: DropdownButton<String>(
-                      isExpanded: true,
-                      value: _sourceRegistry.defaultSourceId,
-                      underline: const SizedBox.shrink(),
-                      dropdownColor: _panel,
-                      hint: const Text('Choose source'),
-                      items: _sourceRegistry.enabled.map((source) => DropdownMenuItem<String>(
-                        value: source.id,
-                        child: Text(source.name + ' · ' + source.language, overflow: TextOverflow.ellipsis),
-                      )).toList(),
-                      onChanged: _selectDefaultSource,
-                    ),
-                  ),
+                OutlinedButton.icon(
+                  onPressed: _showSourceSelection,
+                  icon: const Icon(Icons.tune, size: 17),
+                  label: Text('Sources · ${_effectiveSourceIds.length}'),
+                ),
                 ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: compact ? constraints.maxWidth - 36 : 220),
+                  constraints: BoxConstraints(maxWidth: compact ? constraints.maxWidth - 36 : 180),
                   child: DropdownButton<String>(
                     isExpanded: true,
-                    value: _languageCode,
+                    value: languages.contains(_languageFilter) || _languageFilter == 'all' ? _languageFilter : 'all',
                     underline: const SizedBox.shrink(),
                     dropdownColor: _panel,
-                    items: const [
-                      DropdownMenuItem(value: 'en', child: Text('MangaDex · English', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'ja', child: Text('MangaDex · Japanese', overflow: TextOverflow.ellipsis)),
+                    hint: const Text('Language'),
+                    items: [
+                      const DropdownMenuItem(value: 'all', child: Text('All languages')),
+                      ...languages.map((language) => DropdownMenuItem(value: language, child: Text(language.toUpperCase()))),
                     ],
-                    onChanged: (value) {
-                      if (value == null || value == _languageCode) return;
-                      _source.close();
-                      setState(() {
-                        _languageCode = value;
-                        _source = MangaDexSource(languageCode: value);
-                        _sourceRegistry = SourceRegistry(adapters: [MangaDexSourceAdapter(source: _source)]);
-                        _popular = [];
-                        _latest = [];
-                      });
-                      _refreshSources().then((_) {
-                        if (mounted && _search.text.trim().isNotEmpty) _searchManga(_search.text);
-                      });
+                    onChanged: (value) async {
+                      if (value == null || value == _languageFilter) return;
+                      setState(() => _languageFilter = value);
+                      await _reloadSelectedSources();
                     },
                   ),
                 ),
