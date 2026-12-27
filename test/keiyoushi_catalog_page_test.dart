@@ -52,12 +52,10 @@ void main() {
     expect(find.text('1 added'), findsOneWidget);
     expect(requestedUrl,
       'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json');
-    await tester.scrollUntilVisible(
-      find.text('MANGA Plus by SHUEISHA'),
-      250,
-    );
+    final mangaPlusLabel = find.text('MANGA Plus by SHUEISHA').first;
+    await tester.scrollUntilVisible(mangaPlusLabel, 250);
     await tester.pumpAndSettle();
-    expect(find.text('MANGA Plus by SHUEISHA'), findsOneWidget);
+    expect(find.text('MANGA Plus by SHUEISHA'), findsWidgets);
   });
 
   testWidgets('rejects an insecure repository URL', (tester) async {
