@@ -36,6 +36,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   final Map<String, DirectManga> _library = {};
   bool _loading = true;
   bool _latestLoading = true;
+  bool _latestRequested = false;
   bool _searching = false;
   String? _error;
   String? _latestError;
@@ -205,7 +206,7 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     }
     if (!mounted) return;
     setState(() {});
-    await Future.wait([_loadPopular(), _loadLatest()]);
+    await _loadPopular();
   }
 
   Set<String> get _effectiveSourceIds => _sourceRegistry.enabled
@@ -231,28 +232,42 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
             const Divider(height: 22),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: Text('INSTALLED APK EXTENSIONS', style: TextStyle(color: _accent, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
+              child: Text('INSTALLED EXTENSIONS', style: TextStyle(color: _accent, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
             ),
-            ..._sourceRegistry.extensions.map((extension) => ListTile(
-              dense: true,
-              leading: const Icon(Icons.android, color: _muted, size: 20),
-              title: Text(extension.name, style: const TextStyle(fontSize: 12)),
-              subtitle: Text(
-                extension.status == 'trusted'
-                    ? 'Installed · signing key trusted · runtime unavailable'
-                    : 'Installed · ${extension.status} · not selectable until trusted and runtime-supported',
-                style: const TextStyle(color: _muted, fontSize: 10),
-              ),
-              trailing: const Icon(Icons.info_outline, color: _muted, size: 17),
-            )),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(12, 2, 12, 8),
-              child: Text(
-                'These APKs are visible here but cannot provide manga yet. The Mihon/Tachiyomi execution runtime is not implemented; use an executable source adapter or portable source package to browse manga.',
-                style: TextStyle(color: _muted, fontSize: 10, height: 1.35),
-              ),
-            ),
+            ..._sourceRegistry.extensions.map((extension) {
+              final executable = extension.status == 'enabled' && extension.runtimeSupported;
+              return ListTile(
+                dense: true,
+                leading: Icon(executable ? Icons.check_circle : Icons.warning_amber_rounded,
+                    color: executable ? Colors.greenAccent : Colors.orangeAccent, size: 20),
+                title: Text(extension.name, style: const TextStyle(fontSize: 12)),
+                subtitle: Text(
+                  executable
+                      ? 'Installed · runtime ready · ${extension.sources.length} source(s)'
+                      : 'Installed · ${extension.status} · ${extension.reason ?? 'Needs attention'}',
+                  style: const TextStyle(color: _muted, fontSize: 10),
+                ),
+                trailing: Text(executable ? 'READY' : 'CHECK', style: TextStyle(
+                  color: executable ? Colors.greenAccent : Colors.orangeAccent,
+                  fontSize: 9, fontWeight: FontWeight.w800,
+                )),
+              );
+            }),
           ],
+          const Divider(height: 22),
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.storefront_outlined, color: _accent),
+            title: const Text('Not installed', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            subtitle: const Text('Browse repository catalogues to find and install more extensions.', style: TextStyle(color: _muted, fontSize: 10)),
+            trailing: const Icon(Icons.chevron_right, color: _muted),
+            onTap: () {
+              Navigator.pop(dialogContext);
+              Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(body: SafeArea(child: KeiyoushiCatalogPage())),
+              )).then((_) { if (mounted) _refreshSources(); });
+            },
+          ),
         ])),
         actions: [
           TextButton(onPressed: () => setDialogState(() => selected.addAll(_sourceRegistry.enabled.map((s) => s.id))), child: const Text('Select all')),
@@ -270,8 +285,8 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   }
 
   Future<void> _reloadSelectedSources() async {
-    setState(() { _popular = []; _latest = []; _results = []; _error = null; _latestError = null; _searchError = null; _loading = true; _latestLoading = true; });
-    await Future.wait([_loadPopular(), _loadLatest()]);
+    setState(() { _popular = []; _latest = []; _results = []; _error = null; _latestError = null; _searchError = null; _loading = true; _latestLoading = true; _latestRequested = false; });
+    await _loadPopular();
     if (_search.text.trim().isNotEmpty) await _searchManga(_search.text);
   }
 
@@ -304,6 +319,8 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   }
 
   Future<void> _loadLatest() async {
+    _latestRequested = true;
+    if (mounted) setState(() => _latestLoading = true);
     try {
       final ids = _effectiveSourceIds;
       if (ids.isEmpty) throw StateError('Select at least one source that matches the chosen language.');
@@ -457,7 +474,13 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
   }
 
   Widget _tabButton(String title, int index) => Expanded(child: TextButton(
-    onPressed: () => setState(() => _tab = index),
+    onPressed: () {
+      setState(() => _tab = index);
+      if (index == 2 && !_latestRequested) {
+        _latestRequested = true;
+        _loadLatest();
+      }
+    },
     child: Text(title, style: TextStyle(color: _tab == index ? _accent : _muted, fontWeight: FontWeight.bold)),
   ));
 
