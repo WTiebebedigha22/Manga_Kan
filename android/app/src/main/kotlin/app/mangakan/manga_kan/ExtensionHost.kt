@@ -49,7 +49,7 @@ class ExtensionHost(private val context: Context) {
             ?: metadata?.get("tachiyomi.extension-lib")?.toString()
         val fingerprint = signingFingerprint(info)
         val trusted = fingerprint != null && isTrusted(fingerprint)
-        val apiSupported = apiVersion?.toDoubleOrNull() in setOf(1.4, 1.6)
+        val apiSupported = apiVersion?.toDoubleOrNull()?.let { it == 1.4 || it == 1.6 } == true
         // Trust is separate from runtime compatibility. A trusted signature
         // must not be reported as untrusted just because the Mihon bridge is absent.
         val status = when {
