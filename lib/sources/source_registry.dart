@@ -127,15 +127,16 @@ class SourceRegistry {
     _portableSourceIds.remove(sourceId);
   }
 
-  Future<AggregatedSourceResult<MangaCard>> searchAll(String query, {int page = 1}) =>
-      _aggregate((source) => source.search(query, page: page));
-  Future<AggregatedSourceResult<MangaCard>> popularAll({int page = 1}) =>
-      _aggregate((source) => source.getPopular(page: page));
-  Future<AggregatedSourceResult<MangaCard>> latestAll({int page = 1}) =>
-      _aggregate((source) => source.getLatest(page: page));
+  Future<AggregatedSourceResult<MangaCard>> searchAll(String query, {int page = 1, Set<String>? sourceIds}) =>
+      _aggregate((source) => source.search(query, page: page), sourceIds: sourceIds);
+  Future<AggregatedSourceResult<MangaCard>> popularAll({int page = 1, Set<String>? sourceIds}) =>
+      _aggregate((source) => source.getPopular(page: page), sourceIds: sourceIds);
+  Future<AggregatedSourceResult<MangaCard>> latestAll({int page = 1, Set<String>? sourceIds}) =>
+      _aggregate((source) => source.getLatest(page: page), sourceIds: sourceIds);
 
-  Future<AggregatedSourceResult<MangaCard>> _aggregate(Future<SourcePage> Function(SourceAdapter source) request) async {
-    final results = await Future.wait(enabled.map((source) async {
+  Future<AggregatedSourceResult<MangaCard>> _aggregate(Future<SourcePage> Function(SourceAdapter source) request, {Set<String>? sourceIds}) async {
+    final sources = enabled.where((source) => sourceIds == null || sourceIds.contains(source.id)).toList(growable: false);
+    final results = await Future.wait(sources.map((source) async {
       try {
         return (source.id, await request(source), null as Object?);
       } catch (error) {
