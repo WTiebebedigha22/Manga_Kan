@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/manga_source.dart';
 import '../data/manga_library_store.dart';
@@ -305,7 +306,10 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     setState(() { _loading = true; _error = null; });
     try {
       final ids = _effectiveSourceIds;
-      if (ids.isEmpty) throw StateError('Select at least one source that matches the chosen language.');
+      if (ids.isEmpty) {
+        if (mounted) setState(() { _error = 'No sources selected'; _loading = false; });
+        return;
+      }
       final result = await _sourceRegistry.popularAll(sourceIds: ids);
       if (!mounted) return;
       setState(() {
@@ -323,7 +327,10 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     if (mounted) setState(() => _latestLoading = true);
     try {
       final ids = _effectiveSourceIds;
-      if (ids.isEmpty) throw StateError('Select at least one source that matches the chosen language.');
+      if (ids.isEmpty) {
+        if (mounted) setState(() { _latestError = 'No sources selected'; _latestLoading = false; });
+        return;
+      }
       final result = await _sourceRegistry.latestAll(sourceIds: ids);
       if (mounted) setState(() {
         _latest = result.items.map(_toDirectManga).toList(growable: false);
@@ -343,7 +350,10 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     setState(() { _searching = true; _searchError = null; });
     try {
       final ids = _effectiveSourceIds;
-      if (ids.isEmpty) throw StateError('Select at least one source that matches the chosen language.');
+      if (ids.isEmpty) {
+        if (mounted) setState(() { _searchError = 'No sources selected'; _searching = false; });
+        return;
+      }
       final result = await _sourceRegistry.searchAll(query, sourceIds: ids);
       if (mounted) setState(() {
         _results = result.items.map(_toDirectManga).toList(growable: false);
