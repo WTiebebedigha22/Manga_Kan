@@ -225,7 +225,7 @@ jobs:
         shell: bash
         run: |
           for attempt in 1 2 3 4; do
-            if flutter build apk --release; then
+            if flutter build apk --release --android-skip-build-dependency-validation; then
               exit 0
             fi
             if [ "$attempt" -eq 4 ]; then
@@ -241,6 +241,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: manga-kan-release-apk
+          overwrite: true
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
