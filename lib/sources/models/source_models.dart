@@ -86,7 +86,7 @@ class SourcePage {
 }
 
 class ExtensionDescriptor {
-  const ExtensionDescriptor({required this.packageName, required this.name, required this.version, required this.status, this.language = '', this.signingFingerprint, this.reason, this.sourceIds = const []});
+  const ExtensionDescriptor({required this.packageName, required this.name, required this.version, required this.status, this.language = '', this.signingFingerprint, this.reason, this.sourceIds = const [], this.extensionLibVersion, this.sourceClass, this.runtimeSupported = false});
   final String packageName;
   final String name;
   final String version;
@@ -96,6 +96,9 @@ class ExtensionDescriptor {
   final String? signingFingerprint;
   final String? reason;
   final List<String> sourceIds;
+  final String? extensionLibVersion;
+  final String? sourceClass;
+  final bool runtimeSupported;
 
   factory ExtensionDescriptor.fromMap(Map<Object?, Object?> map) => ExtensionDescriptor(
     packageName: map['packageName']?.toString() ?? '',
@@ -106,6 +109,9 @@ class ExtensionDescriptor {
     signingFingerprint: map['signingFingerprint']?.toString(),
     reason: map['reason']?.toString(),
     sourceIds: (map['sourceIds'] as List<Object?>? ?? const []).map((v) => v.toString()).toList(growable: false),
+    extensionLibVersion: map['extensionLibVersion']?.toString(),
+    sourceClass: map['sourceClass']?.toString(),
+    runtimeSupported: map['runtimeSupported'] == true,
   );
 }
 
