@@ -12,22 +12,23 @@ class ExtensionSourceAdapter implements SourceAdapter {
   final ExtensionPlatform platform;
 
   @override
-  Future<SourcePage> getPopular({int page = 1}) async => SourcePage(
-    items: await platform.fetchMangaList('getPopular', sourceId: id, page: page),
-    hasNextPage: true,
-  );
+  Future<SourcePage> getPopular({int page = 1}) async {
+    final items = await platform.fetchMangaList('getPopular', sourceId: id, page: page);
+    return SourcePage(items: items, hasNextPage: items.isNotEmpty);
+  }
 
   @override
   Future<SourcePage> getLatest({int page = 1}) async {
     if (!supportsLatest) return const SourcePage(items: [], hasNextPage: false);
-    return SourcePage(items: await platform.fetchMangaList('getLatest', sourceId: id, page: page), hasNextPage: true);
+    final items = await platform.fetchMangaList('getLatest', sourceId: id, page: page);
+    return SourcePage(items: items, hasNextPage: items.isNotEmpty);
   }
 
   @override
-  Future<SourcePage> search(String query, {int page = 1}) async => SourcePage(
-    items: await platform.fetchMangaList('search', sourceId: id, page: page, query: query),
-    hasNextPage: true,
-  );
+  Future<SourcePage> search(String query, {int page = 1}) async {
+    final items = await platform.fetchMangaList('search', sourceId: id, page: page, query: query);
+    return SourcePage(items: items, hasNextPage: items.isNotEmpty);
+  }
   @override
   Future<MangaDetails> getDetails(String mangaId) => platform.getDetails(id, mangaId);
   @override

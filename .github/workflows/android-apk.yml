@@ -1,4 +1,5 @@
 name: Manga_kan Android APK
+# Build generated Android settings with an explicit, verified JitPack dependency repository.
 
 on:
   workflow_dispatch:
@@ -25,7 +26,8 @@ permissions:
 
 concurrency:
   group: manga-kan-android-apk-${{ github.ref }}
-  cancel-in-progress: true
+  # Never discard a release APK build just because the PR receives another commit.
+  cancel-in-progress: false
 
 jobs:
   build-apk:
@@ -49,6 +51,130 @@ jobs:
 
       - name: Generate Android platform project
         run: flutter create --platforms=android --project-name=manga_kan --org=app.mangakan .
+
+
+      - name: Configure Mihon extension runtime dependencies
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings_candidates = [
+              Path("android/settings.gradle.kts"),
+              Path("android/settings.gradle"),
+          ]
+          settings = next((path for path in settings_candidates if path.exists()), None)
+          if settings is None:
+              raise SystemExit("Flutter did not generate an Android Gradle settings file.")
+          s = settings.read_text()
+
+          # Keep the generated Android/Kotlin plugin versions aligned with the
+          # native Mihon runtime toolchain.
+          if settings.suffix == ".kts":
+              s = re.sub(r'(id\(["\']com\.android\.application["\']\)\s+version\s+["\'])[^"\']+(["\'])', r'\g<1>9.1.1\2', s)
+              s = re.sub(r'(id\(["\']org\.jetbrains\.kotlin\.android["\']\)\s+version\s+["\'])[^"\']+(["\'])', r'\g<1>2.4.0\2', s)
+              if "org.jetbrains.kotlin.plugin.serialization" not in s:
+                  s = s.replace("plugins {", 'plugins {\n    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.0" apply false', 1)
+              repo_line = '        maven { url = uri("https://jitpack.io") }'
+              marker = re.search(r'(dependencyResolutionManagement\s*\{[\s\S]*?repositories\s*\{)', s)
+              if "https://jitpack.io" not in s:
+                  if marker:
+                      pos = marker.end()
+                      s = s[:pos] + "\n" + repo_line + s[pos:]
+                  else:
+                      s += '\n\ndependencyResolutionManagement {\n    repositories {\n        google()\n        mavenCentral()\n' + repo_line + '\n    }\n}\n'
+          else:
+              s = re.sub(r'(id\s+["\']com\.android\.application["\']\s+version\s+["\'])[^"\']+(["\'])', r'\g<1>9.1.1\2', s)
+              s = re.sub(r'(id\s+["\']org\.jetbrains\.kotlin\.android["\']\s+version\s+["\'])[^"\']+(["\'])', r'\g<1>2.4.0\2', s)
+              repo_line = "            maven { url 'https://jitpack.io' }"
+              marker = re.search(r'(dependencyResolutionManagement\s*\{[\s\S]*?repositories\s*\{)', s)
+              if "https://jitpack.io" not in s:
+                  if marker:
+                      pos = marker.end()
+                      s = s[:pos] + "\n" + repo_line + s[pos:]
+                  else:
+                      s += "\n\ndependencyResolutionManagement {\n    repositories {\n        google()\n        mavenCentral()\n" + repo_line + "\n    }\n}\n"
+
+          if "https://jitpack.io" not in s:
+              raise SystemExit(f"JitPack repository was not configured in {settings}.")
+          settings.write_text(s)
+
+          # Flutter's generated root build.gradle declares allprojects.repositories.
+          # Gradle prefers those project repositories by default, so settings-only
+          # JitPack configuration is ignored unless the project repository also has it.
+          root_build = Path("android/build.gradle.kts")
+          if not root_build.exists():
+              raise SystemExit("Flutter did not generate android/build.gradle.kts.")
+          root_text = root_build.read_text()
+          repo_block = re.search(r'(allprojects\s*\{\s*repositories\s*\{)', root_text)
+          if repo_block:
+              if "https://jitpack.io" not in root_text:
+                  pos = repo_block.end()
+                  root_text = root_text[:pos] + '\n        maven { url = uri("https://jitpack.io") }' + root_text[pos:]
+          elif "https://jitpack.io" not in root_text:
+              root_text += '\n\nallprojects {\n    repositories {\n        maven { url = uri("https://jitpack.io") }\n    }\n}\n'
+          root_build.write_text(root_text)
+          if "https://jitpack.io" not in root_build.read_text():
+              raise SystemExit("JitPack repository was not configured in android/build.gradle.kts.")
+          print(f"Verified JitPack repository in {settings}:")
+          print("Verified JitPack repository in android/build.gradle.kts:")
+          for line in s.splitlines():
+              if "jitpack.io" in line:
+                  print(line.strip())
+
+
+          app = Path("android/app/build.gradle.kts")
+          a = app.read_text()
+          if 'id("org.jetbrains.kotlin.plugin.serialization")' not in a:
+              a = a.replace("plugins {", 'plugins {\n    id("org.jetbrains.kotlin.plugin.serialization")', 1)
+          a = a.replace("minSdk = flutter.minSdkVersion", "minSdk = 26")
+          deps = [
+              '    implementation("io.reactivex:rxjava:1.3.8")',
+              '    implementation("com.squareup.okhttp3:okhttp:5.5.0")',
+              '    implementation("com.squareup.okhttp3:okhttp-urlconnection:5.5.0")',
+              '    implementation("com.squareup.okhttp3:okhttp-brotli:5.5.0")',
+              '    implementation("com.squareup.okhttp3:okhttp-zstd:5.5.0")',
+              '    implementation("com.squareup.okio:okio:3.17.0")',
+              '    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")',
+              '    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")',
+              '    implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0")',
+              '    implementation("org.jetbrains.kotlin:kotlin-reflect:2.4.0")',
+              '    implementation("org.jsoup:jsoup:1.23.1")',
+              '    implementation("androidx.preference:preference-ktx:1.2.1")',
+              '    implementation("com.github.mihonapp:injekt:91edab2317")',
+          ]
+          if "com.github.mihonapp:injekt" not in a:
+              block = "dependencies {\n" + "\n".join(deps) + "\n"
+              if "dependencies {" in a:
+                  a = a.replace("dependencies {", block, 1)
+              else:
+                  a += "\n" + block + "}\n"
+          if "-Xjvm-default=all-compatibility" not in a:
+              a += """
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              compilerOptions {
+                  freeCompilerArgs.add("-Xjvm-default=all-compatibility")
+              }
+          }
+          """
+          app.write_text(a)
+
+          proguard = Path("android/app/proguard-rules.pro")
+          keep = """
+          # Classes called reflectively from user-installed Mihon extension APKs.
+          -keep class eu.kanade.tachiyomi.** { *; }
+          -keep class uy.kohesive.injekt.** { *; }
+          -keep class rx.** { *; }
+          -keep class kotlinx.coroutines.** { *; }
+          -keep class kotlinx.serialization.** { *; }
+          """
+          existing = proguard.read_text() if proguard.exists() else ""
+          if "-keep class eu.kanade.tachiyomi." not in existing:
+              proguard.write_text(existing + "\n" + keep)
+
+          print("Configured Kotlin 2.4, Mihon runtime dependencies, JitPack and reflective keep rules.")
+          PY
 
       # Flutter's generated debug manifest grants internet access, but the
       # release manifest must declare it explicitly for production networking.
@@ -90,21 +216,53 @@ jobs:
           from pathlib import Path
           import xml.etree.ElementTree as ET
 
+          # Keep the literal android: prefix: Flutter tooling reads these
+          # attributes by their qualified names (android:name/value).
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           tree = ET.parse(manifest)
           root = tree.getroot()
           android = "{http://schemas.android.com/apk/res/android}"
           permission = "android.permission.INTERNET"
+          query_permission = "android.permission.QUERY_ALL_PACKAGES"
           existing = {
               node.get(android + "name")
               for node in root.findall("uses-permission")
           }
-          if permission not in existing:
-              node = ET.Element("uses-permission")
-              node.set(android + "name", permission)
-              root.insert(0, node)
-              tree.write(manifest, encoding="utf-8", xml_declaration=True)
-          print(f"Verified {permission} in {manifest}")
+          for required in (permission, query_permission):
+              if required not in existing:
+                  node = ET.Element("uses-permission")
+                  node.set(android + "name", required)
+                  root.insert(0, node)
+
+          application = root.find("application")
+          if application is None:
+              raise SystemExit("Android manifest is missing its application element.")
+          application_name = application.get(android + "name")
+          if application_name == "io.flutter.app.FlutterApplication" or not application_name:
+              application.set(android + "name", "${applicationName}")
+
+          embedding = next((
+              node for node in application.findall("meta-data")
+              if node.get(android + "name") == "flutterEmbedding"
+          ), None)
+          if embedding is None:
+              embedding = ET.SubElement(application, "meta-data")
+              embedding.set(android + "name", "flutterEmbedding")
+          embedding.set(android + "value", "2")
+
+          for node in list(application.findall("meta-data")):
+              if node.get(android + "name") == "io.flutter.app.android.SplashScreenUntilFirstFrame":
+                  application.remove(node)
+
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          verified = ET.parse(manifest).getroot()
+          app = verified.find("application")
+          meta = next((n for n in app.findall("meta-data") if n.get(android + "name") == "flutterEmbedding"), None)
+          if app.get(android + "name") != "${applicationName}" or meta is None or meta.get(android + "value") != "2":
+              raise SystemExit("Android v2 embedding manifest verification failed.")
+          print(f"Verified internet/package visibility permissions and Flutter v2 embedding in {manifest}")
           PY
 
       - name: Resolve dependencies
@@ -136,6 +294,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: manga-kan-release-apk
+          overwrite: true
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14

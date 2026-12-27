@@ -15,72 +15,23 @@ import java.security.MessageDigest
 import java.util.Locale
 
 /**
- * Package discovery, certificate verification and user-mediated installation.
- * This is not yet the Mihon execution runtime: compile-only extension API stubs
- * are not a substitute for the runtime implementations supplied by Mihon.
+ * Package discovery, signing-key trust and user-mediated APK installation.
+ * Native source execution is delegated to MihonRuntime.
  */
 class ExtensionHost(private val context: Context) {
     private val preferences = context.getSharedPreferences("manga_kan_extension_trust", Context.MODE_PRIVATE)
     private val packageManager = context.packageManager
+    private val mihonRuntime = MihonRuntime(context, preferences)
 
-    fun getInstalledExtensions(): List<Map<String, Any?>> {
-        val signatureFlags = if (Build.VERSION.SDK_INT >= 28) {
-            PackageManager.GET_SIGNING_CERTIFICATES
-        } else {
-            @Suppress("DEPRECATION")
-            PackageManager.GET_SIGNATURES
-        }
-        val packageFlags = PackageManager.GET_META_DATA or PackageManager.GET_CONFIGURATIONS or signatureFlags
-        val packages = if (Build.VERSION.SDK_INT >= 33) {
-            packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(packageFlags.toLong()))
-        } else {
-            @Suppress("DEPRECATION")
-            packageManager.getInstalledPackages(packageFlags)
-        }
-        return packages.mapNotNull { toExtensionDescriptor(it) }
-    }
+    fun getInstalledExtensions(): List<Map<String, Any?>> =
+        mihonRuntime.installedExtensions()
 
-    private fun toExtensionDescriptor(info: PackageInfo): Map<String, Any?>? {
-        val appInfo = info.applicationInfo ?: return null
-        if (info.reqFeatures.orEmpty().none { it.name == "tachiyomi.extension" }) return null
-        val metadata = appInfo.metaData
-        val className = metadata?.getString("tachiyomi.extension.class")
-        val apiVersion = metadata?.get("tachiyomix.extensionLib")?.toString()
-            ?: metadata?.get("tachiyomi.extension-lib")?.toString()
-        val fingerprint = signingFingerprint(info)
-        val trusted = fingerprint != null && isTrusted(fingerprint)
-        val apiSupported = apiVersion?.toDoubleOrNull()?.let { it == 1.4 || it == 1.6 } == true
-        // Trust is separate from runtime compatibility. A trusted signature
-        // must not be reported as untrusted just because the Mihon bridge is absent.
-        val status = when {
-            fingerprint == null -> "untrusted"
-            !trusted -> "untrusted"
-            else -> "trusted"
-        }
-        val reason = when {
-            fingerprint == null -> "The package has no verifiable signing certificate."
-            !trusted -> "Signing key has not been explicitly trusted. Review the repository fingerprint before trusting it."
-            className.isNullOrBlank() -> "Signing key trusted. The extension manifest does not declare a source class."
-            !apiSupported -> "Signing key trusted, but extension API version " + (apiVersion ?: "unknown") + " is unsupported. Supported versions: 1.4 and 1.6."
-            else -> "Signing key trusted and extension API version is supported. The Mihon runtime bridge is not bundled yet; source execution is unavailable."
-        }
-        val label = packageManager.getApplicationLabel(appInfo).toString()
-        @Suppress("DEPRECATION")
-        val version = info.versionName ?: ""
-        return mapOf(
-            "packageName" to info.packageName,
-            "name" to (metadata?.getString("tachiyomix.name") ?: label),
-            "version" to version,
-            "status" to status,
-            "language" to "",
-            "signingFingerprint" to fingerprint,
-            "reason" to reason,
-            "sourceIds" to emptyList<String>(),
-            "extensionLibVersion" to apiVersion,
-            "sourceClass" to className,
-            "runtimeSupported" to false,
-        )
-    }
+    fun getPopular(sourceId: String, page: Int) = mihonRuntime.popular(sourceId, page)
+    fun getLatest(sourceId: String, page: Int) = mihonRuntime.latest(sourceId, page)
+    fun search(sourceId: String, page: Int, query: String?) = mihonRuntime.search(sourceId, page, query)
+    fun getDetails(sourceId: String, mangaId: String) = mihonRuntime.details(sourceId, mangaId)
+    fun getChapters(sourceId: String, mangaId: String, language: String?) = mihonRuntime.chapters(sourceId, mangaId, language)
+    fun getPages(sourceId: String, chapterId: String) = mihonRuntime.pages(sourceId, chapterId)
 
     fun trustFingerprint(value: String) {
         val normalized = normalizeFingerprint(value)
@@ -88,11 +39,6 @@ class ExtensionHost(private val context: Context) {
         val trusted = preferences.getStringSet("trusted_fingerprints", emptySet()).orEmpty().toMutableSet()
         trusted.add(normalized)
         preferences.edit().putStringSet("trusted_fingerprints", trusted).apply()
-    }
-
-    private fun isTrusted(fingerprint: String): Boolean {
-        val trusted = preferences.getStringSet("trusted_fingerprints", emptySet()).orEmpty()
-        return trusted.any { normalizeFingerprint(it) == normalizeFingerprint(fingerprint) }
     }
 
     fun downloadVerifyAndPromptInstall(rawUrl: String, expectedPackage: String, expectedFingerprint: String): Map<String, Any?> {
@@ -203,5 +149,5 @@ class ExtensionHost(private val context: Context) {
     private fun normalizeFingerprint(value: String): String =
         value.lowercase(Locale.ROOT).replace(":", "").replace(" ", "")
 
-    fun close() = Unit
+    fun close() = mihonRuntime.close()
 }

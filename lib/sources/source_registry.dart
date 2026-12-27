@@ -112,11 +112,22 @@ class SourceRegistry {
     }
     _extensionSourceIds.clear();
     _extensions = await _extensionPlatform.getInstalledExtensions();
-    for (final extension in _extensions.where((item) => item.status == 'enabled')) {
-      for (final sourceId in extension.sourceIds) {
-        if (_adapters.containsKey(sourceId)) continue;
-        _adapters[sourceId] = ExtensionSourceAdapter(id: sourceId, name: extension.name, language: extension.language, platform: _extensionPlatform);
-        _extensionSourceIds.add(sourceId);
+    for (final extension in _extensions.where((item) => item.status == 'enabled' && item.runtimeSupported)) {
+      final declaredSources = extension.sources.isNotEmpty
+          ? extension.sources
+          : extension.sourceIds.map((id) => ExtensionSourceDescriptor(
+              id: id, name: extension.name, language: extension.language,
+            )).toList(growable: false);
+      for (final source in declaredSources) {
+        if (_adapters.containsKey(source.id)) continue;
+        _adapters[source.id] = ExtensionSourceAdapter(
+          id: source.id,
+          name: source.name,
+          language: source.language,
+          platform: _extensionPlatform,
+          supportsLatest: source.supportsLatest,
+        );
+        _extensionSourceIds.add(source.id);
       }
     }
   }
