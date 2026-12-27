@@ -103,7 +103,7 @@ jobs:
           # Flutter's generated root build.gradle declares allprojects.repositories.
           # Gradle prefers those project repositories by default, so settings-only
           # JitPack configuration is ignored unless the project repository also has it.
-          root_build = Path("android/build.gradle")
+          root_build = Path("android/build.gradle.kts.kts")
           if not root_build.exists():
               raise SystemExit("Flutter did not generate android/build.gradle.")
           root_text = root_build.read_text()
@@ -111,9 +111,9 @@ jobs:
           if repo_block:
               if "https://jitpack.io" not in root_text:
                   pos = repo_block.end()
-                  root_text = root_text[:pos] + "\n        maven { url 'https://jitpack.io' }" + root_text[pos:]
+                  root_text = root_text[:pos] + '\n        maven { url = uri("https://jitpack.io") }' + root_text[pos:]
           elif "https://jitpack.io" not in root_text:
-              root_text += "\n\nallprojects {\n    repositories {\n        maven { url 'https://jitpack.io' }\n    }\n}\n"
+              root_text += '\n\nallprojects {\n    repositories {\n        maven { url = uri("https://jitpack.io") }\n    }\n}\n'
           root_build.write_text(root_text)
           if "https://jitpack.io" not in root_build.read_text():
               raise SystemExit("JitPack repository was not configured in android/build.gradle.")
