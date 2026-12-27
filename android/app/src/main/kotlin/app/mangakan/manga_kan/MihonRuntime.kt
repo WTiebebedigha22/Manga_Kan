@@ -29,7 +29,6 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import okhttp3.CookieJar
 import okhttp3.OkHttpClient
 import okhttp3.JavaNetCookieJar
-import rx.Observable
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektModule
 import uy.kohesive.injekt.api.InjektRegistrar
@@ -236,7 +235,7 @@ internal class MihonRuntime(
             "manga" to mangaToMap(sourceId, details),
             "alternativeTitles" to runCatching { details.altTitles }.getOrDefault(emptyList()),
             "synopsis" to details.description,
-            "tags" to runCatching { details.genres }.getOrDefault(details.genre?.split(",")?.map(String::trim).orEmpty()),
+            "tags" to runCatching { details.genres }.getOrDefault(details.genre?.split(",")?.map { it.trim() }.orEmpty()),
             "status" to statusName(details.status),
             "author" to details.author,
             "artist" to details.artist,
