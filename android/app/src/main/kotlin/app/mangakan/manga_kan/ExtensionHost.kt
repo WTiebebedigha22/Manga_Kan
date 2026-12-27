@@ -22,6 +22,7 @@ import java.util.Locale
 class ExtensionHost(private val context: Context) {
     private val preferences = context.getSharedPreferences("manga_kan_extension_trust", Context.MODE_PRIVATE)
     private val packageManager = context.packageManager
+    private val mihonRuntime = MihonRuntime(context, preferences)
 
     fun getInstalledExtensions(): List<Map<String, Any?>> {
         val signatureFlags = if (Build.VERSION.SDK_INT >= 28) {
@@ -37,8 +38,17 @@ class ExtensionHost(private val context: Context) {
             @Suppress("DEPRECATION")
             packageManager.getInstalledPackages(packageFlags)
         }
-        return packages.mapNotNull { toExtensionDescriptor(it) }
+        // Load only explicitly trusted APKs. The runtime re-checks each package
+        // certificate and version before every source operation.
+        return mihonRuntime.installedExtensions()
     }
+
+    fun getPopular(sourceId: String, page: Int) = mihonRuntime.popular(sourceId, page)
+    fun getLatest(sourceId: String, page: Int) = mihonRuntime.latest(sourceId, page)
+    fun search(sourceId: String, page: Int, query: String?) = mihonRuntime.search(sourceId, page, query)
+    fun getDetails(sourceId: String, mangaId: String) = mihonRuntime.details(sourceId, mangaId)
+    fun getChapters(sourceId: String, mangaId: String, language: String?) = mihonRuntime.chapters(sourceId, mangaId, language)
+    fun getPages(sourceId: String, chapterId: String) = mihonRuntime.pages(sourceId, chapterId)
 
     private fun toExtensionDescriptor(info: PackageInfo): Map<String, Any?>? {
         val appInfo = info.applicationInfo ?: return null
@@ -208,5 +218,5 @@ class ExtensionHost(private val context: Context) {
     private fun normalizeFingerprint(value: String): String =
         value.lowercase(Locale.ROOT).replace(":", "").replace(" ", "")
 
-    fun close() = Unit
+    fun close() = mihonRuntime.close()
 }
