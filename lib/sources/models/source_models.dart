@@ -90,7 +90,7 @@ class ExtensionDescriptor {
   final String packageName;
   final String name;
   final String version;
-  /// catalogue, installed, enabled, untrusted, incompatible, or failed.
+  /// catalogue, installed, enabled, trusted, untrusted, incompatible, or failed.
   final String status;
   final String language;
   final String? signingFingerprint;
