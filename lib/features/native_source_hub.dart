@@ -249,24 +249,6 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
     if (_search.text.trim().isNotEmpty) await _searchManga(_search.text);
   }
 
-  Future<void> _selectDefaultSource(String? sourceId) async {
-    if (sourceId == null || sourceId == _sourceRegistry.defaultSourceId) return;
-    final saved = await _sourceRegistry.setDefaultSource(sourceId);
-    if (!saved || !mounted) return;
-    setState(() {
-      _popular = [];
-      _latest = [];
-      _results = [];
-      _error = null;
-      _latestError = null;
-      _searchError = null;
-      _loading = true;
-      _latestLoading = true;
-    });
-    await Future.wait([_loadPopular(), _loadLatest()]);
-    if (_search.text.trim().isNotEmpty) await _searchManga(_search.text);
-  }
-
   DirectManga _toDirectManga(source_models.MangaCard item) => DirectManga(
     id: item.id,
     title: item.title,
