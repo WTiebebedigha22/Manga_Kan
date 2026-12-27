@@ -8,6 +8,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
+import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
+import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceFactory
@@ -68,16 +71,20 @@ internal class MihonRuntime(
     private val extensions = ConcurrentHashMap<String, LoadedExtension>()
     private val sources = ConcurrentHashMap<String, LoadedSource>()
     private val cookieJar: CookieJar = JavaNetCookieJar(CookieManager())
+    private val defaultUserAgent =
+        "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     private val httpClient = OkHttpClient.Builder()
         .cookieJar(cookieJar)
+        .addInterceptor(UncaughtExceptionInterceptor())
+        .addInterceptor(UserAgentInterceptor { defaultUserAgent })
+        .addInterceptor(CloudflareInterceptor())
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
     private val networkHelper = object : NetworkHelper() {
         override val client: OkHttpClient = httpClient
         override val cloudflareClient: OkHttpClient = httpClient
-        override fun defaultUserAgentProvider(): String =
-            "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        override fun defaultUserAgentProvider(): String = defaultUserAgent
     }
 
     @Volatile private var injektReady = false
