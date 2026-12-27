@@ -11,9 +11,9 @@ import java.io.File
  * Extension implementation and bundled libraries remain child-first so unrelated
  * APK dependencies cannot collide with Manga_Kan's dependencies.
  *
- * This loader is only a class-loading primitive. It does not make compileOnly API
- * stubs executable; the host API implementations and Injekt services must be
- * registered before an extension entry point is instantiated.
+ * The host bundles the compatible source API and registers Injekt services
+ * before an extension entry point is instantiated. This loader keeps each
+ * extension's implementation and private dependencies isolated from siblings.
  */
 internal class MihonExtensionClassLoader(
     apkPath: String,
@@ -64,7 +64,6 @@ internal class MihonExtensionClassLoader(
             "kotlinx.serialization.",
             "rx.",
             "org.jsoup.",
-            "uy.kohesive.injekt.",
             "androidx.preference.",
             "okhttp3.",
             "okio.",
