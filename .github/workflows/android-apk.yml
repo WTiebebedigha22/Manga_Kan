@@ -105,7 +105,7 @@ jobs:
           # JitPack configuration is ignored unless the project repository also has it.
           root_build = Path("android/build.gradle.kts.kts")
           if not root_build.exists():
-              raise SystemExit("Flutter did not generate android/build.gradle.")
+              raise SystemExit("Flutter did not generate android/build.gradle.kts.kts.")
           root_text = root_build.read_text()
           repo_block = re.search(r'(allprojects\s*\{\s*repositories\s*\{)', root_text)
           if repo_block:
@@ -116,7 +116,7 @@ jobs:
               root_text += '\n\nallprojects {\n    repositories {\n        maven { url = uri("https://jitpack.io") }\n    }\n}\n'
           root_build.write_text(root_text)
           if "https://jitpack.io" not in root_build.read_text():
-              raise SystemExit("JitPack repository was not configured in android/build.gradle.")
+              raise SystemExit("JitPack repository was not configured in android/build.gradle.kts.")
           print(f"Verified JitPack repository in {settings}:")
           print("Verified JitPack repository in android/build.gradle:")
           for line in s.splitlines():
