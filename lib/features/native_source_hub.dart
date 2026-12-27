@@ -227,6 +227,32 @@ class _NativeSourceHubPageState extends State<NativeSourceHubPage> {
             title: Text(source.name), subtitle: Text('${source.language} · ${source.id}', style: const TextStyle(color: _muted, fontSize: 10)),
             onChanged: (value) => setDialogState(() { if (value == true) { selected.add(source.id); } else { selected.remove(source.id); } }),
           )),
+          if (_sourceRegistry.extensions.isNotEmpty) ...[
+            const Divider(height: 22),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Text('INSTALLED APK EXTENSIONS', style: TextStyle(color: _accent, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
+            ),
+            ..._sourceRegistry.extensions.map((extension) => ListTile(
+              dense: true,
+              leading: const Icon(Icons.android, color: _muted, size: 20),
+              title: Text(extension.name, style: const TextStyle(fontSize: 12)),
+              subtitle: Text(
+                extension.status == 'trusted'
+                    ? 'Installed · signing key trusted · runtime unavailable'
+                    : 'Installed · ${extension.status} · not selectable until trusted and runtime-supported',
+                style: const TextStyle(color: _muted, fontSize: 10),
+              ),
+              trailing: const Icon(Icons.info_outline, color: _muted, size: 17),
+            )),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(12, 2, 12, 8),
+              child: Text(
+                'These APKs are visible here but cannot provide manga yet. The Mihon/Tachiyomi execution runtime is not implemented; use an executable source adapter or portable source package to browse manga.',
+                style: TextStyle(color: _muted, fontSize: 10, height: 1.35),
+              ),
+            ),
+          ],
         ])),
         actions: [
           TextButton(onPressed: () => setDialogState(() => selected.addAll(_sourceRegistry.enabled.map((s) => s.id))), child: const Text('Select all')),
