@@ -56,7 +56,6 @@ internal class MihonExtensionClassLoader(
     private companion object {
         val HOST_CLASS_PREFIXES = arrayOf(
             "android.",
-            "androidx.",
             "java.",
             "javax.",
             "kotlin.",
