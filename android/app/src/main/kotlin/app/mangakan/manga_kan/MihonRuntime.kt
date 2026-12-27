@@ -229,7 +229,7 @@ internal class MihonRuntime(
     fun details(sourceId: String, mangaId: String): Map<String, Any?> {
         val loaded = requireSource(sourceId)
         val manga = findManga(loaded, mangaId)
-        val details = runBlocking(Dispatchers.IO) { loaded.source.getMangaDetails(manga) }
+        val details = runBlocking(Dispatchers.IO) { loaded.source.getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false).manga }
         mangaCache[cacheKey(sourceId, mangaId)] = details
         return mapOf(
             "manga" to mangaToMap(sourceId, details),
@@ -248,7 +248,7 @@ internal class MihonRuntime(
             loaded.source.getMangaDetails(findManga(loaded, mangaId))
         }
         mangaCache[cacheKey(sourceId, mangaId)] = manga
-        val chapters = runBlocking(Dispatchers.IO) { loaded.source.getChapterList(manga) }
+        val chapters = runBlocking(Dispatchers.IO) { loaded.source.getMangaUpdate(manga, emptyList(), fetchDetails = false, fetchChapters = true).chapters }
         return chapters.map { chapter ->
             mapOf(
                 "sourceId" to sourceId,
