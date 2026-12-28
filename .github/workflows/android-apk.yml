@@ -239,7 +239,9 @@ jobs:
           application = root.find("application")
           if application is None:
               raise SystemExit("Android manifest is missing its application element.")
-          # Flutter create may regenerate this attribute with a platform-specific\n          # default. The v2 embedding requires the manifest placeholder.\n          application.set(android + "name", "${applicationName}")
+          # Flutter create may regenerate this attribute with a platform-specific
+          # default. The v2 embedding requires the manifest placeholder.
+          application.set(android + "name", "${applicationName}")
 
           embedding = next((
               node for node in application.findall("meta-data")
