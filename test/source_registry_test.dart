@@ -9,6 +9,7 @@ class FakePlatform implements ExtensionPlatform {
   FakePlatform({this.extensions = const []});
   final List<ExtensionDescriptor> extensions;
   @override Future<List<ExtensionDescriptor>> getInstalledExtensions() async => extensions;
+  @override Future<Map<String, Object?>> getExtensionDiagnostics() async => const {};
   @override Future<void> trustExtension(String fingerprint) async {}
   @override Future<Map<String, Object?>> installExtension({required String url, required String packageName, required String expectedSigningFingerprint}) async => const {};
   @override Future<List<MangaCard>> fetchMangaList(String method, {required String sourceId, required int page, String? query}) async => const [];
