@@ -88,6 +88,9 @@ class SourceRegistry {
     return source;
   }
 
+  Future<Map<String, Object?>> getExtensionDiagnostics() =>
+      _extensionPlatform.getExtensionDiagnostics();
+
   Future<void> trustExtensionFingerprint(String fingerprint) =>
       _extensionPlatform.trustExtension(fingerprint);
 
