@@ -70,6 +70,7 @@ internal class MihonRuntime(
 
     private val packageManager = context.packageManager
     private val extensions = ConcurrentHashMap<String, LoadedExtension>()
+    private val extensionLoadErrors = ConcurrentHashMap<String, String>()
     private val sources = ConcurrentHashMap<String, LoadedSource>()
     private val cookieJar: CookieJar = JavaNetCookieJar(CookieManager())
     private val defaultUserAgent =
@@ -124,7 +125,13 @@ internal class MihonRuntime(
             val versionCode = longVersionCode(info)
             val loaded = if (trusted && entryPoint != null && isSupportedApi(apiVersion)) {
                 runCatching { loadExtension(info, fingerprint!!, versionCode, entryPoint, factoryName != null) }
-                    .onFailure { Log.e(TAG, "Could not load extension ${info.packageName}", it) }
+                    .onFailure {
+                        extensionLoadErrors[info.packageName] = generateSequence(it) { cause -> cause.cause }
+                            .mapNotNull { cause -> cause.message?.takeIf(String::isNotBlank) }
+                            .firstOrNull() ?: it.javaClass.name
+                        Log.e(TAG, "Could not load extension ${info.packageName}", it)
+                    }
+                    .onSuccess { extensionLoadErrors.remove(info.packageName) }
                     .getOrNull()
             } else null
 
@@ -198,6 +205,7 @@ internal class MihonRuntime(
                 "hasEntryPoint" to hasEntryPoint,
                 "recognized" to (feature || hasEntryPoint || info.packageName.contains(".extension.", ignoreCase = true)),
                 "loaded" to extensions.containsKey(info.packageName),
+                "loadError" to extensionLoadErrors[info.packageName],
             )
         }.sortedBy { it["packageName"].toString() }
         return mapOf(
