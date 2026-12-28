@@ -4,6 +4,7 @@ import 'models/source_models.dart';
 
 abstract interface class ExtensionPlatform {
   Future<List<ExtensionDescriptor>> getInstalledExtensions();
+  Future<Map<String, Object?>> getExtensionDiagnostics();
   Future<void> trustExtension(String fingerprint);
   Future<Map<String, Object?>> installExtension({required String url, required String packageName, required String expectedSigningFingerprint});
   Future<List<MangaCard>> fetchMangaList(String method, {required String sourceId, required int page, String? query});
@@ -23,6 +24,13 @@ class MethodChannelExtensionPlatform implements ExtensionPlatform {
     if (!_isAndroid) return const [];
     final rows = await _channel.invokeListMethod<Object?>('getInstalledExtensions') ?? const [];
     return rows.whereType<Map>().map(ExtensionDescriptor.fromMap).toList(growable: false);
+  }
+
+  @override
+  Future<Map<String, Object?>> getExtensionDiagnostics() async {
+    if (!_isAndroid) return const {'error': 'Android diagnostics are only available on Android.'};
+    final result = await _channel.invokeMapMethod<Object?, Object?>('getExtensionDiagnostics');
+    return result?.map((key, value) => MapEntry(key.toString(), value)) ?? const {};
   }
 
   @override
@@ -88,6 +96,8 @@ class UnsupportedExtensionPlatform implements ExtensionPlatform {
   @override
   Future<List<ExtensionDescriptor>> getInstalledExtensions() async => const [];
   Never _unsupported() => throw UnsupportedError('Mihon APK extensions are supported on Android only.');
+  @override
+  Future<Map<String, Object?>> getExtensionDiagnostics() async => const {'error': 'Android diagnostics are only available on Android.'};
   @override
   Future<void> trustExtension(String fingerprint) async => _unsupported();
   @override
