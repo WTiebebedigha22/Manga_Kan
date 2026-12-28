@@ -337,7 +337,7 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                             SelectableText('SHA-256: $fingerprint', style: TextStyle(color: muted, fontSize: 9)),
                           if (item['loadError'] != null)
                             SelectableText('Load error: ${item['loadError']}', style: TextStyle(color: theme.colorScheme.error, fontSize: 10)),
-                          if (!loaded && fingerprint != null && _isVerifiedRepositoryFingerprint(fingerprint))
+                          if (item['trusted'] != true && fingerprint != null && _isVerifiedRepositoryFingerprint(fingerprint))
                             Align(
                               alignment: Alignment.centerLeft,
                               child: Padding(
