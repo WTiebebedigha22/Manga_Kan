@@ -253,11 +253,36 @@ internal class MihonRuntime(
         for (declaredName in names) {
             val className = if (declaredName.startsWith(".")) packageName + declaredName else declaredName
             val type = Class.forName(className, true, loader)
-            val instance = type.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+            // Most Mihon entry points are no-argument classes. Also accept Kotlin
+            // singleton entry points and generated factories discovered by method,
+            // because some extension compiler versions emit different factory shapes.
+            val instance = runCatching {
+                type.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+            }.getOrElse {
+                type.fields.firstOrNull { field ->
+                    field.name == "INSTANCE" && java.lang.reflect.Modifier.isStatic(field.modifiers)
+                }?.get(null) ?: throw IllegalStateException(
+                    "Cannot instantiate extension entry point $className: ${it.message}", it,
+                )
+            }
             when {
                 instance is SourceFactory -> sourceObjects += instance.createSources()
                 instance is Source -> sourceObjects += instance
-                else -> error("$className is neither a Mihon Source nor SourceFactory.")
+                else -> {
+                    val factoryMethod = type.methods.firstOrNull {
+                        it.name == "createSources" && it.parameterCount == 0
+                    } ?: error("$className is neither a Mihon Source nor a SourceFactory (no createSources() method).")
+                    val produced = factoryMethod.invoke(instance)
+                    val candidates = when (produced) {
+                        is Iterable<*> -> produced.toList()
+                        is Array<*> -> produced.toList()
+                        else -> error("$className.createSources() returned ${produced?.javaClass?.name ?: "null"}, expected a collection.")
+                    }
+                    candidates.forEach { candidate ->
+                        if (candidate is Source) sourceObjects += candidate
+                        else error("$className.createSources() returned an incompatible source: ${candidate?.javaClass?.name ?: "null"}.")
+                    }
+                }
             }
         }
         if (isFactory && sourceObjects.isEmpty()) error("The declared SourceFactory returned no sources.")
