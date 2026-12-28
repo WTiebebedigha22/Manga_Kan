@@ -32,6 +32,7 @@ class MainActivity : FlutterActivity() {
 
     private fun handleExtensionCall(call: MethodCall): Any? = when (call.method) {
         "getInstalledExtensions" -> extensionHost.getInstalledExtensions()
+        "getExtensionDiagnostics" -> extensionHost.getExtensionDiagnostics()
         "trustExtension" -> {
             val fingerprint = call.argument<String>("fingerprint")
                 ?: throw IllegalArgumentException("Missing signing fingerprint.")
