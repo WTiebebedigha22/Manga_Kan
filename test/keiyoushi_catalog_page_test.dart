@@ -53,12 +53,15 @@ void main() {
     expect(find.text('1 added'), findsOneWidget);
     expect(requestedUrl,
       'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json');
-    // The extension list is rendered lazily in a nested scrollable. Verify
-    // catalogue loading through the visible summary instead of scrolling to
-    // a lazily-built row (which makes this widget test brittle).
+    // The repository card is visible inside its bounded list; the aggregate
+    // extension count sits farther down the outer scroll view and is lazy-built.
+    // Verify the fetched catalogue from the visible repository subtitle instead.
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
-    expect(find.text('1 extensions across 1 repositories'), findsOneWidget);
+    expect(
+      find.textContaining('1 extensions · https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('rejects an insecure repository URL', (tester) async {
