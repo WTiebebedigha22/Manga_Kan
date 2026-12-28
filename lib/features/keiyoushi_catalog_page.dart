@@ -31,13 +31,16 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
   final SourceRegistry _extensionRegistry = SourceRegistry();
   List<ExtensionDescriptor> _installedExtensions = const [];
   List<DeclarativeSourceAdapter> _portableSources = const [];
+  Map<String, Object?>? _extensionDiagnostics;
+  String? _diagnosticsError;
+  bool _diagnosticsLoading = false;
   bool _loading = true, _showNsfw = false;
   String _query = '';
   String _statusFilter = 'all';
   bool get _supportsApkInstall => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
-  void initState() { super.initState(); _restore(); _refreshInstalledExtensions(); _refreshPortableSources(); }
+  void initState() { super.initState(); _restore(); _refreshInstalledExtensions(); _refreshPortableSources(); _refreshDiagnostics(); }
   @override
   void dispose() {
     _urlController.dispose(); _nameController.dispose(); _searchController.dispose(); _sourcePackController.dispose();
@@ -119,6 +122,17 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
     await _extensionRegistry.removeInstalledSourcePack(id);
     await _refreshPortableSources();
     _notice('Source removed.');
+  }
+
+  Future<void> _refreshDiagnostics() async {
+    if (!_supportsApkInstall) return;
+    if (mounted) setState(() { _diagnosticsLoading = true; _diagnosticsError = null; });
+    try {
+      final result = await _extensionRegistry.getExtensionDiagnostics();
+      if (mounted) setState(() { _extensionDiagnostics = result; _diagnosticsLoading = false; });
+    } catch (error) {
+      if (mounted) setState(() { _diagnosticsError = error.toString(); _diagnosticsLoading = false; });
+    }
   }
 
   Future<void> _refreshInstalledExtensions() async {
@@ -239,8 +253,84 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
           SizedBox(height: 4),
           Text('Add the repositories you want to use.', style: TextStyle(color: muted, fontSize: 12)),
         ])),
-        IconButton(tooltip: 'Refresh all', onPressed: _repositories.isEmpty ? _refreshInstalledExtensions : () { for (final r in _repositories) { _refresh(r); } _refreshInstalledExtensions(); }, icon: const Icon(Icons.refresh_rounded)),
+        IconButton(tooltip: 'Refresh all', onPressed: _repositories.isEmpty ? () { _refreshInstalledExtensions(); _refreshDiagnostics(); } : () { for (final r in _repositories) { _refresh(r); } _refreshInstalledExtensions(); _refreshDiagnostics(); }, icon: const Icon(Icons.refresh_rounded)),
       ]),
+    ),
+    if (_supportsApkInstall) Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      child: Card(
+        color: panel,
+        child: ExpansionTile(
+          initiallyExpanded: true,
+          leading: Icon(Icons.troubleshoot_rounded, color: accent),
+          title: const Text('Installed extension diagnostics', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          subtitle: Text(
+            _diagnosticsLoading ? 'Scanning Android packages…' :
+            _diagnosticsError != null ? 'Diagnostic scan failed' :
+            _extensionDiagnostics == null ? 'Not scanned yet' :
+            '${_extensionDiagnostics!['candidateCount'] ?? 0} extension-like packages found · ${_extensionDiagnostics!['packageCount'] ?? 0} packages visible',
+            style: TextStyle(color: muted, fontSize: 10),
+          ),
+          trailing: IconButton(
+            tooltip: 'Rescan installed packages',
+            onPressed: _diagnosticsLoading ? null : _refreshDiagnostics,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: Builder(builder: (context) {
+                final diagnostic = _extensionDiagnostics;
+                final rows = (diagnostic?['candidates'] as List? ?? const [])
+                    .whereType<Map>()
+                    .map((item) => item.map((key, value) => MapEntry(key.toString(), value)))
+                    .toList(growable: false);
+                if (_diagnosticsLoading) return const LinearProgressIndicator();
+                if (_diagnosticsError != null) return SelectableText(_diagnosticsError!, style: TextStyle(color: theme.colorScheme.error, fontSize: 11));
+                if (diagnostic == null) return Text('No diagnostic data returned.', style: TextStyle(color: muted, fontSize: 11));
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('QUERY_ALL_PACKAGES: ${diagnostic['queryAllPackagesPermission'] == true ? 'available' : 'not confirmed'}',
+                    style: TextStyle(color: muted, fontSize: 10)),
+                  const SizedBox(height: 6),
+                  if (rows.isEmpty)
+                    Text('Android returned no packages matching extension, Mihon or Tachiyomi identifiers. This points to package visibility or extension package naming.',
+                      style: TextStyle(color: theme.colorScheme.error, fontSize: 11))
+                  else
+                    ...rows.map((item) {
+                      final fingerprint = item['fingerprint']?.toString();
+                      final recognized = item['recognized'] == true;
+                      final loaded = item['loaded'] == true;
+                      return Container(
+                        margin: const EdgeInsets.only(top: 7),
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: theme.colorScheme.outlineVariant),
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(item['label']?.toString() ?? item['packageName']?.toString() ?? 'Unknown package',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                          SelectableText(item['packageName']?.toString() ?? '', style: TextStyle(color: muted, fontSize: 10)),
+                          Text('Recognized: ${recognized ? 'yes' : 'no'} · Runtime loaded: ${loaded ? 'yes' : 'no'} · Trusted: ${item['trusted'] == true ? 'yes' : 'no'}',
+                            style: TextStyle(color: loaded ? theme.colorScheme.tertiary : theme.colorScheme.error, fontSize: 10)),
+                          Text('Version: ${item['version'] ?? 'unknown'} · API: ${item['apiVersion'] ?? 'unknown'} · Feature: ${item['declaresFeature'] == true ? 'yes' : 'no'}',
+                            style: TextStyle(color: muted, fontSize: 10)),
+                          Text('Entry point: ${item['sourceClass'] ?? item['sourceFactory'] ?? 'missing'}',
+                            style: TextStyle(color: muted, fontSize: 10)),
+                          if (fingerprint != null && fingerprint.isNotEmpty)
+                            SelectableText('SHA-256: $fingerprint', style: TextStyle(color: muted, fontSize: 9)),
+                        ]),
+                      );
+                    }),
+                  const SizedBox(height: 8),
+                  Text('Send a screenshot of this expanded panel. It reports Android package IDs, signing keys, extension metadata and runtime loading state.',
+                    style: TextStyle(color: muted, fontSize: 10)),
+                ]);
+              }),
+            ),
+          ],
+        ),
+      ),
     ),
     Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Container(
       padding: const EdgeInsets.all(12),
