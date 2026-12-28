@@ -157,6 +157,57 @@ internal class MihonRuntime(
         return results
     }
 
+    /** Raw package visibility diagnostics for troubleshooting missing extension entries. */
+    fun extensionDiagnostics(): Map<String, Any?> {
+        val flags = PackageManager.GET_META_DATA or PackageManager.GET_CONFIGURATIONS or signingFlags()
+        val installed = if (Build.VERSION.SDK_INT >= 33) {
+            packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getInstalledPackages(flags)
+        }
+        val candidates = installed.mapNotNull { info ->
+            val metadata = info.applicationInfo?.metaData
+            val className = metadata?.getString(META_CLASS)
+            val factoryName = metadata?.getString(META_FACTORY)
+            val feature = info.reqFeatures.orEmpty().any { it.name == FEATURE }
+            val namespace = info.packageName.contains(".extension.", ignoreCase = true) ||
+                info.packageName.contains("tachiyomi", ignoreCase = true) ||
+                info.packageName.contains("mihon", ignoreCase = true)
+            val hasEntryPoint = !className.isNullOrBlank() || !factoryName.isNullOrBlank()
+            if (!namespace && !feature && !hasEntryPoint) return@mapNotNull null
+            val fingerprint = signingFingerprint(info)
+            val trusted = fingerprint != null && isTrusted(fingerprint)
+            val api = metadata?.get("tachiyomix.extensionLib")?.toString()
+                ?: metadata?.get("tachiyomi.extension-lib")?.toString()
+                ?: inferApiVersion(info.versionName)
+            val label = runCatching {
+                packageManager.getApplicationLabel(info.applicationInfo!!).toString()
+            }.getOrDefault(info.packageName)
+            mapOf(
+                "packageName" to info.packageName,
+                "label" to label,
+                "version" to (info.versionName ?: ""),
+                "fingerprint" to fingerprint,
+                "trusted" to trusted,
+                "apiVersion" to api,
+                "sourceClass" to className,
+                "sourceFactory" to factoryName,
+                "declaresFeature" to feature,
+                "namespaceMatch" to namespace,
+                "hasEntryPoint" to hasEntryPoint,
+                "recognized" to (feature || hasEntryPoint || info.packageName.contains(".extension.", ignoreCase = true)),
+                "loaded" to extensions.containsKey(info.packageName),
+            )
+        }.sortedBy { it["packageName"].toString() }
+        return mapOf(
+            "packageCount" to installed.size,
+            "candidateCount" to candidates.size,
+            "candidates" to candidates,
+            "queryAllPackagesPermission" to (context.checkSelfPermission("android.permission.QUERY_ALL_PACKAGES") == android.content.pm.PackageManager.PERMISSION_GRANTED),
+        )
+    }
+
     private fun loadExtension(
         info: PackageInfo,
         fingerprint: String,
