@@ -44,7 +44,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: KeiyoushiCatalogPage(client: client)),
     ));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
 
     expect(find.text('ADD REPOSITORY'), findsOneWidget);
     expect(find.text('YOUR REPOSITORIES'), findsOneWidget);
@@ -55,7 +56,8 @@ void main() {
     // The extension list is rendered lazily in a nested scrollable. Verify
     // catalogue loading through the visible summary instead of scrolling to
     // a lazily-built row (which makes this widget test brittle).
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
     expect(find.text('1 extensions across 1 repositories'), findsOneWidget);
   });
 
@@ -67,7 +69,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: KeiyoushiCatalogPage(client: client)),
     ));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
     await tester.enterText(find.widgetWithText(TextField, 'Repository URL'), 'http://example.org/repo.json');
     await tester.tap(find.text('Add repository'));
     await tester.pump();
