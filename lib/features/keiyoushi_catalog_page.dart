@@ -173,6 +173,22 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
     }
   }
 
+  bool _isVerifiedRepositoryFingerprint(String? fingerprint) {
+    final normalized = fingerprint?.replaceAll(RegExp(r'[^a-fA-F0-9]'), '').toLowerCase() ?? '';
+    if (normalized.length != 64) return false;
+    return _stores.values.any((store) {
+      final published = store.signingKey.replaceAll(RegExp(r'[^a-fA-F0-9]'), '').toLowerCase();
+      return published.length == 64 && published == normalized;
+    });
+  }
+
+  Future<void> _trustVerifiedFingerprint(String fingerprint) async {
+    await _extensionRegistry.trustExtensionFingerprint(fingerprint);
+    await _refreshInstalledExtensions();
+    await _refreshDiagnostics();
+    if (mounted) _notice('Verified repository signing key trusted. Extension loading was retried; check the runtime result below.');
+  }
+
   ExtensionDescriptor? _installedFor(String packageName) {
     for (final item in _installedExtensions) {
       if (item.packageName == packageName) return item;
@@ -319,6 +335,20 @@ class _KeiyoushiCatalogPageState extends State<KeiyoushiCatalogPage> {
                             style: TextStyle(color: muted, fontSize: 10)),
                           if (fingerprint != null && fingerprint.isNotEmpty)
                             SelectableText('SHA-256: $fingerprint', style: TextStyle(color: muted, fontSize: 9)),
+                          if (item['loadError'] != null)
+                            SelectableText('Load error: ${item['loadError']}', style: TextStyle(color: theme.colorScheme.error, fontSize: 10)),
+                          if (!loaded && fingerprint != null && _isVerifiedRepositoryFingerprint(fingerprint))
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 5),
+                                child: OutlinedButton.icon(
+                                  onPressed: () => _trustVerifiedFingerprint(fingerprint),
+                                  icon: const Icon(Icons.verified_user_outlined, size: 15),
+                                  label: const Text('Trust verified repository key'),
+                                ),
+                              ),
+                            ),
                         ]),
                       );
                     }),
