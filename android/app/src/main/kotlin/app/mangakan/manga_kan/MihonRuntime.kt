@@ -166,6 +166,9 @@ internal class MihonRuntime(
 
     /** Raw package visibility diagnostics for troubleshooting missing extension entries. */
     fun extensionDiagnostics(): Map<String, Any?> {
+        // Diagnostics must actively retry loading trusted packages; merely reading
+        // the package list does not invoke loadExtension().
+        val runtimeResults = installedExtensions().associateBy { it["packageName"]?.toString().orEmpty() }
         val flags = PackageManager.GET_META_DATA or PackageManager.GET_CONFIGURATIONS or signingFlags()
         val installed = if (Build.VERSION.SDK_INT >= 33) {
             packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags.toLong()))
@@ -205,7 +208,8 @@ internal class MihonRuntime(
                 "hasEntryPoint" to hasEntryPoint,
                 "recognized" to (feature || hasEntryPoint || info.packageName.contains(".extension.", ignoreCase = true)),
                 "loaded" to extensions.containsKey(info.packageName),
-                "loadError" to extensionLoadErrors[info.packageName],
+                "loadError" to (extensionLoadErrors[info.packageName]
+                    ?: runtimeResults[info.packageName]?.get("reason")?.toString()),
             )
         }.sortedBy { it["packageName"].toString() }
         return mapOf(
