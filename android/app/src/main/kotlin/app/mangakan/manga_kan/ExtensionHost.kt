@@ -26,6 +26,8 @@ class ExtensionHost(private val context: Context) {
     fun getInstalledExtensions(): List<Map<String, Any?>> =
         mihonRuntime.installedExtensions()
 
+    fun getExtensionDiagnostics(): Map<String, Any?> = mihonRuntime.extensionDiagnostics()
+
     fun getPopular(sourceId: String, page: Int) = mihonRuntime.popular(sourceId, page)
     fun getLatest(sourceId: String, page: Int) = mihonRuntime.latest(sourceId, page)
     fun search(sourceId: String, page: Int, query: String?) = mihonRuntime.search(sourceId, page, query)
