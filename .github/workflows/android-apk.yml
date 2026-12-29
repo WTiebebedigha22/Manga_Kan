@@ -168,6 +168,13 @@ jobs:
           -keep class rx.** { *; }
           -keep class kotlinx.coroutines.** { *; }
           -keep class kotlinx.serialization.** { *; }
+
+          # Mihon extensions and their generated entry points use reflective
+          # generic type inspection. R8 otherwise strips the Signature attribute,
+          # causing: "TypeReference constructed without actual type information".
+          -keepattributes Signature,InnerClasses,EnclosingMethod
+          -keep class com.fasterxml.jackson.core.type.TypeReference { *; }
+          -keep class * extends com.fasterxml.jackson.core.type.TypeReference { *; }
           """
           existing = proguard.read_text() if proguard.exists() else ""
           if "-keep class eu.kanade.tachiyomi." not in existing:
