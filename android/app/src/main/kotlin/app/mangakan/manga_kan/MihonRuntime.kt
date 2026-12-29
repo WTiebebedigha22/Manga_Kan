@@ -128,9 +128,11 @@ internal class MihonRuntime(
             val loaded = if (trusted && entryPoint != null && isSupportedApi(apiVersion)) {
                 runCatching { loadExtension(info, fingerprint!!, versionCode, entryPoint, factoryName != null) }
                     .onFailure {
-                        extensionLoadErrors[info.packageName] = generateSequence(it) { cause -> cause.cause }
-                            .mapNotNull { cause -> cause.message?.takeIf(String::isNotBlank) }
-                            .firstOrNull() ?: it.javaClass.name
+                        // Keep the complete cause chain and stack frames in the
+                        // on-device diagnostics. A message alone hides which
+                        // extension/library constructs the failing TypeReference.
+                        val trace = it.stackTraceToString()
+                        extensionLoadErrors[info.packageName] = trace.take(6000)
                         Log.e(TAG, "Could not load extension ${info.packageName}", it)
                     }
                     .onSuccess { extensionLoadErrors.remove(info.packageName) }
