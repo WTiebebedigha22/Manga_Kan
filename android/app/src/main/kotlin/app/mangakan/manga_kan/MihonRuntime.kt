@@ -92,7 +92,10 @@ internal class MihonRuntime(
     @Volatile private var injektReady = false
 
     fun installedExtensions(): List<Map<String, Any?>> {
-        ensureInjekt()
+        // Package discovery and diagnostics must not initialize extension dependency
+        // injection. Some extension API builds expose incomplete generic type tokens;
+        // keep that failure inside the per-extension load attempt instead of aborting
+        // the entire installed-package scan.
         val flags = PackageManager.GET_META_DATA or PackageManager.GET_CONFIGURATIONS or signingFlags()
         val installed = if (Build.VERSION.SDK_INT >= 33) {
             packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags.toLong()))
@@ -227,6 +230,10 @@ internal class MihonRuntime(
         entryPoint: String,
         isFactory: Boolean,
     ): LoadedExtension {
+        // Initialize Mihon's dependency registry only when a trusted, supported
+        // extension is actually about to be instantiated. Any DI/type-token error
+        // is then captured as that extension's loadError by installedExtensions().
+        ensureInjekt()
         val packageName = info.packageName
         val current = extensions[packageName]
         val appInfo = info.applicationInfo ?: error("Extension has no ApplicationInfo.")
