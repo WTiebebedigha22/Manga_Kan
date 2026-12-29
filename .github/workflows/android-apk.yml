@@ -126,6 +126,17 @@ jobs:
 
           app = Path("android/app/build.gradle.kts")
           a = app.read_text()
+          # Diagnostic isolation: disable R8 minification/resource shrinking in
+          # release builds so Injekt generic signatures remain untouched. This
+          # is temporary until the FullTypeReference failure is isolated.
+          if "buildTypes {" in a and "isMinifyEnabled = false" not in a:
+              import re
+              release = re.search(r'(release\\s*\\{)', a)
+              if release:
+                  pos = release.end()
+                  a = a[:pos] + "\\n            isMinifyEnabled = false\\n            isShrinkResources = false" + a[pos:]
+          if "isMinifyEnabled = false" not in a:
+              raise SystemExit("Could not disable R8 minification for diagnostic release build.")
           if 'id("org.jetbrains.kotlin.plugin.serialization")' not in a:
               a = a.replace("plugins {", 'plugins {\n    id("org.jetbrains.kotlin.plugin.serialization")', 1)
           a = a.replace("minSdk = flutter.minSdkVersion", "minSdk = 26")
