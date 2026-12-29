@@ -33,7 +33,6 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektModule
 import uy.kohesive.injekt.api.InjektRegistrar
 import uy.kohesive.injekt.api.addSingleton
-import uy.kohesive.injekt.api.addSingletonFactory
 import java.net.CookieManager
 import java.security.MessageDigest
 import java.util.Locale
@@ -468,15 +467,18 @@ internal class MihonRuntime(
             val json = Json { ignoreUnknownKeys = true }
             Injekt.importModule(object : InjektModule {
                 override fun InjektRegistrar.registerInjectables() {
-                    addSingleton(application)
-                    addSingletonFactory<Context> { application }
-                    addSingletonFactory<NetworkHelper> { networkHelper }
-                    addSingletonFactory<OkHttpClient> { httpClient }
-                    addSingletonFactory<CookieJar> { cookieJar }
-                    addSingletonFactory<Json> { json }
-                    addSingletonFactory<StringFormat> { json }
-                    addSingletonFactory<SerialFormat> { json }
-                    addSingletonFactory<ProtoBuf> { ProtoBuf }
+                    // Register concrete singleton instances instead of factory type tokens.
+                    // The factory helper in this Injekt build can lose generic type information
+                    // at runtime and throw: "TypeReference constructed without actual type information".
+                    addSingleton<Application>(application)
+                    addSingleton<Context>(application)
+                    addSingleton<NetworkHelper>(networkHelper)
+                    addSingleton<OkHttpClient>(httpClient)
+                    addSingleton<CookieJar>(cookieJar)
+                    addSingleton<Json>(json)
+                    addSingleton<StringFormat>(json)
+                    addSingleton<SerialFormat>(json)
+                    addSingleton<ProtoBuf>(ProtoBuf)
                 }
             })
             injektReady = true
